@@ -1,0 +1,49 @@
+# ==========================================
+# AIVIS SENTINEL — ROOT GITIGNORE
+# ==========================================
+
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Private keys and signing materials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# Credential exports
+*credentials*.json
+
+# Dependencies
+**/vendor/
+**/node_modules/
+
+# Laravel generated build output
+/aivis-web/public/build/
+
+# Flutter generated output
+/aivis_mobile/build/
+/aivis_mobile/.dart_tool/
+/aivis_mobile/android/build/
+
+# Private inspection evidence
+/aivis-web/storage/app/private/*
+!/aivis-web/storage/app/private/.gitignore
+
+# Runtime logs
+*.log
+
+# Operating system artifacts
+.DS_Store
+Thumbs.db
