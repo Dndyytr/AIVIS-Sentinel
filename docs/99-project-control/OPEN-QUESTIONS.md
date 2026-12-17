@@ -1,0 +1,55 @@
+# Open Questions & Pending Decisions — AIVIS Sentinel
+
+> **Single Source of Truth (SSOT):** Daftar pertanyaan terbuka, blocker sumber tertulis, dan keputusan yang masih berstatus `[Pending Decision]`, `[Pending Source Input]`, atau `[Unknown]`.
+> **Baseline:** Master Plan Revision 1.2 Final Candidate v2 (`BD-06 APPROVED BY USER`, `BD-01 APPROVED WITH CONDITIONS`).
+
+---
+
+## 1. Catatan Ketidaklengkapan Sumber Diagram Terdahulu `[Confirmed]`
+
+> [!WARNING]
+> **Status Artefak Diagram Lama (`Generated Draft / Incomplete — Non-authoritative`):**
+> Delapan Activity Diagram (`BP-01` s.d. `BP-06`, `BP-07A`, `BP-07B`) dan 22 Sequence Diagram (`UC-05` s.d. `UC-26`) yang tersimpan di direktori induk merupakan hasil generasi visual pemodelan terdahulu yang prosesnya pernah dihentikan sebelum seluruh alur selesai.
+>
+> **Keputusan Penanganan Arsip (Selesai / Ditetapkan Pengguna):**
+> - Gambar lama dipertahankan di lokasi arsip asal; **tidak dihapus, dipindahkan, diedit, maupun disalin** ke repository (`docs/references/uml/` tidak dibuat).
+> - Diagram-diagram tersebut **bukan sumber bisnis resmi**, tidak lengkap, dan belum disetujui.
+> - Tidak ada aktor, aktivitas, decision, status, atau interaksi yang diekstrak dari gambar-gambar tersebut untuk dijadikan requirement final.
+> - Pemodelan ulang diagram (jika diperlukan di masa mendatang) dipisahkan sebagai pekerjaan tersendiri yang masih `[Pending Decision]`.
+> - Detail proses bisnis, Use Case, dan lifecycle yang belum dikonfirmasi di Master Plan Revision 1.2 dicatat di bawah ini sebagai `[Pending Source Input]` atau `[Pending Decision]`.
+
+---
+
+## 2. Daftar Pertanyaan Terbuka & Blocker Sumber (`OQ-*`)
+
+| ID | Topik | Klasifikasi | Penyebab / Kondisi Aktual | Fase / Dokumen Terdampak | Pemilik | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **OQ-01** | **Penanganan Arsip 30 Diagram UML Lama (`Generated Draft / Incomplete — Non-authoritative`) & Pekerjaan Pemodelan Ulang di Masa Mendatang** | `Partially Resolved` *(Penanganan Arsip: Selesai; Pemodelan Ulang: `[Pending Decision]`)* | **Keputusan arsip selesai:** gambar lama tetap di lokasi arsip asal (tidak dihapus, dipindahkan, diedit, atau disalin ke repo; bukan sumber bisnis resmi). **Sisa pekerjaan terpisah (pending):** penentuan apakah dan kapan pemodelan ulang diagram baru akan dilaksanakan di masa mendatang (di luar ruang lingkup Wave 0–3). | Wave 1 (`BUSINESS-PROCESSES.md`, `USE-CASES.md`, `STATE-TRANSITIONS.md`) | Pengguna + ChatGPT | **`Partially Resolved`** |
+| **OQ-02** | **Katalog Tertulis Use Case (`approximately 42 historical baseline Use Cases; exact inventory pending source input`)** | `[Pending Source Input]` | Katalog tertulis Use Case (sekitar 42 baseline historis; inventaris eksak, aktor, precondition, main flow, exception, postcondition) belum tersedia di repository. | Wave 1 (`USE-CASES.md`, `REQUIREMENT-TRACEABILITY.md`) | Pengguna + ChatGPT | Terbuka (`BD-02`) |
+| **OQ-03** | **Katalog Tertulis Functional Requirements (91+ FR Baseline)** | `[Pending Source Input]` | Daftar ID dan deskripsi FR resmi (91 baseline + diskusi perluasan) belum tersedia di workspace. Nol FR ID dikarang di Wave 1. | Wave 1 (`FUNCTIONAL-REQUIREMENTS.md`, `REQUIREMENT-TRACEABILITY.md`) | Pengguna + ChatGPT | Terbuka (`BD-02`) |
+| **OQ-04** | **Katalog Tertulis System Requirements (SR) & NFR** | `[Pending Source Input]` | Katalog resmi ID `SR-*` dan `NFR-*` (termasuk target SLA/latensi spesifik) belum tersedia di workspace. | Wave 1 (`SYSTEM-AND-NFR-REQUIREMENTS.md`, `TEST-STRATEGY.md`) | Pengguna + ChatGPT | Terbuka (`BD-02`) |
+| **OQ-05** | **Katalog Penuh Business Rules (`BR-001` s.d. `BR-110`) & Rekonsiliasi `INV-10`/`INV-11`** | `[Pending Source Input]` | Baru `BR-111`..`BR-114` dan 11 invariant kanonis (`INV-01`..`INV-11`) yang terkonfirmasi verbatim. Perlu pemasokan `BR-001`..`BR-110` serta rekonsiliasi pemetaan ID final untuk irisan `INV-10`/`BR-113` dan `INV-11`/`BR-114`. | Wave 1 (`BUSINESS-RULES.md`, `REQUIREMENT-TRACEABILITY.md`) | Pengguna + ChatGPT | Terbuka (`BD-02`) |
+| **OQ-06** | **Sisa Katalog Lifecycle Status & Transition Guard yang Belum Tersedia** | `[Pending Source Input]` | **Sudah tersedia pada baseline domain:** `Inspection Request` (`Received`, `Need Information`, `Qualified`, `Rejected`, `Cancelled`), `Quotation` (`Draft`, `Internal Review`, `Ready to Send`, `Sent`, `Accepted`, `Rejected`, `Expired`), `Quotation Internal Review` (`Not Required`, `Pending`, `Approved`, `Returned`, `Rejected`), `Work Order` (`Draft`, `Assigned`, `Ready`, `Released`, `In Progress`, `Submitted`, `Completed`, `Cancelled`), `Inspection Session` (`In Progress`, `Submitted`), `Synchronization` (`Local Only`, `Pending`, `Syncing`, `Synced`, `Failed`, `Conflict`), `Finding Decision` (`Confirmed`, `Returned`, `Rejected`, `Escalated`), `Invoice` (`Draft`, `Issued`, `Partially Paid`, `Paid`, `Overdue`, `Cancelled`), dan `Payment` (`Pending Verification`, `Verified`, `Rejected`). **Yang masih menunggu sumber tertulis (`[Pending Source Input]`):** (1) lifecycle **Project**; (2) lifecycle **Asset** (bila digunakan); (3) lifecycle **Inspection Plan**; (4) lifecycle **Inspection Report** & **Report Version**; (5) lifecycle **Technical Review**; (6) lifecycle **Reinspection Request**; (7) lifecycle penuh **Finding** di luar `Finding Decision`; serta (8) **transition guard** dan aturan perpindahan status yang belum memiliki sumber tertulis resmi. | Wave 1 (`GLOSSARY.md`, `STATE-TRANSITIONS.md`, `DATA-DICTIONARY.md`) | Pengguna + ChatGPT | Terbuka sebagian (`BD-02`) |
+| **OQ-07** | **Daftar Lengkap Aktor & Matriks Role RBAC Resmi** | `[Pending Source Input]` / `[Pending Decision]` | Aktor tingkat tinggi yang terkonfirmasi di Master Plan meliputi `Staff`, `Client`, `Field Inspector`, dan `Technical Reviewer`; rincian seluruh sub-role internal (mis. Admin, Commercial/Sales, Operations/Planner, Finance) dan pemetaan izin per modul belum dikonfirmasi tertulis. | Wave 1 (`ACTORS-AND-PERMISSIONS.md`), Phase 3 | Pengguna + ChatGPT | Terbuka (`BD-02` / `BD-03`) |
+| **OQ-08** | **Rincian Aktivitas & Decision Points `BP-01`..`BP-07`** | `[Pending Source Input]` | Identitas 7 proses (`BP-01`..`BP-07`) dan invariant intinya terkonfirmasi, tetapi langkah aktivitas rinci per proses belum dipasok dari sumber tertulis resmi (tidak diekstrak dari diagram lama yang tidak lengkap). | Wave 1 (`BUSINESS-PROCESSES.md`, `ACCEPTANCE-CRITERIA.md`) | Pengguna + ChatGPT | Terbuka (`BD-02`) |
+| **OQ-09** | **Representasi Penyimpanan Skema `Commercial Readiness`** | `[Pending Decision]` | Invariant `Quotation = Accepted AND Commercial Readiness = Verified` sudah `[Confirmed]`, namun bentuk skema DB (atribut `quotations` vs tabel `commercial_readiness_verifications` vs objek `commercial_approvals`) belum diputuskan. | Wave 2 (`DATABASE-DESIGN.md`, `DATA-DICTIONARY.md`), Phase 3 | Pengguna + Antigravity | Terbuka (`BD-03`) |
+| **OQ-10** | **Kebijakan Kewajiban 2FA per Role (`BD-04`)** | `[Pending Decision]` | Fitur 2FA Fortify aktif (`TD-03` `[Approved]/[Verified]`), tetapi penetapan role wajib 2FA vs opsional 2FA dan aturan enforcement/middleware belum diputuskan. | Wave 1 (`ACTORS-AND-PERMISSIONS.md`), Wave 2 (`AUTHENTICATION-AUTHORIZATION.md`), Phase 3 | Pengguna | Terbuka (`BD-04`) |
+| **OQ-11** | **Evaluasi Route Starter `DELETE /settings/profile` & Perilaku FK User** | `[Pending Decision]` | Route self-delete bawaan starter kit masih aktif di `aivis-web/routes/settings.php`; perlu persetujuan menonaktifkannya demi kebijakan controlled account provisioning dan audit relasi FK ke `users` sebelum migration final. | Wave 2 (`AUTHENTICATION-AUTHORIZATION.md`, `DATABASE-DESIGN.md`), Phase 3 | Pengguna + Antigravity | Terbuka (`BD-03`) |
+| **OQ-12** | **State Transien `Syncing` di Sisi Server State Authority** | `[Pending Decision]` | Apakah Backend menyimpan state transien `Syncing` pada `evidence_upload_states` atau langsung `Pending -> Synced / Failed`. | Wave 2 (`DATABASE-DESIGN.md`, `MOBILE-OFFLINE-SYNC.md`), Phase 3 | Pengguna + Antigravity | Terbuka (`BD-03`) |
+| **OQ-13** | **Persetujuan Grup A (`TD-01`, `TD-02`, `TD-04`..`TD-12`)** | `[Pending Decision]` | 11 rekomendasi default teknis (PostgreSQL, Sanctum PAT, Role Enum + Policies, Controlled Invitation, `/api/v1`, Drift/SQLite, `flutter_secure_storage`, GetStorage prefs only, Private Evidence Storage, Idempotent Outbox + Dual-Authority Evidence + `/finalize`, Session/Sync separation) menunggu persetujuan eksplisit sebelum Phase 3. | Wave 2, Wave 3, Phase 3 | Pengguna | Terbuka (`BD-03`) |
+| **OQ-14** | **Checkpoint Operasional Wave 4 (`BD-05`)** | `[Pending Decision]` | Uji live workspace `AIVIS Sentinel/.agents/mcp_config.json`, verifikasi versi & konfigurasi aktual Kilo Code (precedence 5 level, 10 jalur inference `A–J`, OpenRouter BYOK USD 0, fail-closed), dan opsi `.codex/config.toml` root belum dijalankan. | Wave 4 (Agent Engineering Setup) | Pengguna + Antigravity | Terbuka (`BD-05`) |
+| **OQ-15** | **Evaluasi Cleanup File Residual & Pemindahan CI ke Root** | `[Pending Decision]` | File `.github/modernize/`, `aivis-web/chisel.php`, `aivis-web/chisel-paths.php`, serta output Laravel Boost `aivis-web/.kiro/` tetap dipertahankan; sinkronisasi PHP CI (`8.3` vs lokal `8.4.26`) dan konsolidasi CI ke root `.github/workflows/` menunggu evaluasi terpisah. | Wave 3 (`IMPLEMENTATION-ROADMAP.md`), Phase 3 / Phase 7 | Pengguna | Terbuka (`DD-07`) |
+| **OQ-16** | **Keputusan Tertunda Grup C (`DD-01`..`DD-07`)** | `[Pending Decision]` | AI Provider (`DD-01`), Model AI (`DD-02`), Confidence Threshold (`DD-03` — Phase 4); PDF Engine (`DD-04` — Phase 5); pemilihan channel teknis Notification (`DD-05` — terpisah dari kewajiban informasional `BR-113`), Audit Retention (`DD-06`), Deployment Architecture & Final Mobile `applicationId` (`DD-07` — Phase 7). | Phase 4, Phase 5, Phase 7 | Pengguna | Terbuka (`DD-01`..`DD-07`) |
+
+---
+
+## 3. Ringkasan Status Phase Gate Saat Ini
+
+| Gate | Tahap | Status Aktual | Tautan Terkait |
+| :--- | :--- | :--- | :--- |
+| **`BD-06`** | Sebelum Phase 2 | **`[Approved by User]`** | [ADR-INDEX.md](../07-decisions/ADR-INDEX.md) |
+| **`BD-01`** | Preflight Awal Phase 2 | **`[Approved with Conditions]`** *(Repository Hygiene lokal sudah di-commit pada `6b77e58`; belum di-push)* | [RISK-REGISTER.md](./RISK-REGISTER.md) |
+| **`BD-02`** | Selama Phase 2 — Wave 1 (Requirement Lock) | **`[Pending Source Input]` / `[Pending Decision]`** | [FUNCTIONAL-REQUIREMENTS.md](../01-product/FUNCTIONAL-REQUIREMENTS.md) |
+| **`BD-05`** | Selama Phase 2 — Wave 4 (Agent Engineering Setup) | **`[Pending Decision]`** *(di luar ruang lingkup Wave 0–3)* | [IMPLEMENTATION-ROADMAP.md](../06-delivery/IMPLEMENTATION-ROADMAP.md) |
+| **`BD-03`** | Sebelum Implementasi Phase 3 / Vertical Slice 1 | **`[Pending Decision]`** | [ADR-INDEX.md](../07-decisions/ADR-INDEX.md) |
+| **`BD-04`** | Sebelum Implementasi Phase 3 / Vertical Slice 1 | **`[Pending Decision]`** | [AUTHENTICATION-AUTHORIZATION.md](../02-architecture/AUTHENTICATION-AUTHORIZATION.md) |

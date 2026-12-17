@@ -1,0 +1,21 @@
+# Documentation Changelog — AIVIS Sentinel
+
+> **Single Source of Truth (SSOT):** Riwayat pembuatan, pembaruan, dan pembekuan baseline dokumentasi pada direktori `docs/`.
+
+---
+
+## Riwayat Perubahan
+
+| Versi / Tahap | Tanggal | Ruang Lingkup | Ringkasan Perubahan | Owner | Status Review |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **v0.1 — Phase 2 Wave 0–3** | `2026-12-17` | 32 file Markdown Manifest E.1 (`docs/00-overview/`, `01-product/`, `02-architecture/`, `03-engineering/`, `04-quality/`, `06-delivery/`, `07-decisions/`, `99-project-control/`) | Pembuatan perdana seluruh 32 dokumen Wave 0–3 berdasarkan Master Plan Revision 1.2 Final Candidate v2 dan bukti repository terverifikasi (commit baseline `6b77e58`). Mematuhi koreksi sumber diagram terdahulu: tidak mengekstrak alur/aktor/status dari 8 Activity Diagram & 22 Sequence Diagram lama; seluruh detail belum terkonfirmasi ditandai `[Pending Source Input]` atau `[Pending Decision]`. Wave 4 (`docs/05-agent-operations/` + 3 kelompok konfigurasi root) tidak dibuat pada tahap ini. | Antigravity | Selesai Review Independen #1 (`Ready with Conditions`) |
+| **v0.2 — Wave 0–3 Targeted Correction Patch** | `2026-12-17` | 25 file Markdown di `docs/` (total tetap 32/32 file) | Penerapan perbaikan temuan independent review A1–A3, B1–B2, C1, D1, E1, serta F–L beserta sapuan konsistensi lintas dokumen: perbaikan placeholder SHA-256 & label opsional `/api/v1/auth/me` + label `[Proposed Example — Not Official Enum]`; pembaruan `OQ-01` (`Partially Resolved`) & redaksi `approximately 42 historical baseline Use Cases`; sinkronisasi status `GetStorage` (`[Recommended] / [Pending Decision]`, belum terpasang); pemisahan 3 state machine (Business, Mobile Local, Backend Server) di `STATE-TRANSITIONS.md`; pemisahan `[Confirmed]` AI governance vs `[Proposed Implementation Design]` di `VISUAL-INTELLIGENCE.md` serta penegasan contoh nama class/policy/action belum ada di repo; netralisasi channel Notification (`DD-05`); klarifikasi SSOT tunggal server ack (`sync_receipts`) & proyeksi derived di `DATA-DICTIONARY.md`; penegasan immutability Evidence sejak penangkapan di perangkat; penjelasan identifier internal `AC-VS1-01`..`07`; pemisahan definisi BR vs uji & enforcement usulan; perluasan definisi `Local Submitted` di `GLOSSARY.md`; serta sinkronisasi klasifikasi `[Recommended]/[Pending Decision]` untuk mekanisme `TD-07`..`TD-11`. | Antigravity | Selesai Independent Re-Review #2 (`Ready with Conditions`) |
+| **v0.3 — Final Targeted Consistency Patch** | `2026-12-17` | 11 file Markdown di `docs/` (total tetap 32/32 file) | Penerapan Temuan A–C Independent Re-Review #2: melengkapi vocabulary status verbatim terkategori untuk `Inspection Request`, `Quotation`, `Quotation Internal Review`, `Work Order`, `Inspection Session`, `Synchronization`, `Finding Decision`, `Invoice`, dan `Payment` sambil membiarkan transition guard tanpa sumber & entitas yang belum tersedia (Project, Asset, Plan, Report, Report Version, Technical Review, Reinspection Request, lifecycle penuh Finding) tetap `[Pending Source Input]` (`OQ-06` diperbarui); memisahkan tegas redaksi `Inspection Session Business Status = Submitted` vs `Synchronization Status = Synced` (`ACTORS-AND-PERMISSIONS.md`, `TEST-STRATEGY.md`, `MOBILE-OFFLINE-SYNC.md`, `API-CONTRACT.md`, `ACCEPTANCE-CRITERIA.md`, `STATE-TRANSITIONS.md`); serta mengharmoniskan penamaan field server sync status (`derived_server_sync_status` sebagai proyeksi DB opsional non-SSOT, `server_sync_status` sebagai API response field, `sync_receipts` sebagai SSOT tunggal final ack & `server_ack_at`, dan `evidence_upload_states` sebagai Server SSOT per file). | Antigravity | Menunggu Independent Re-Review #3 |
+
+---
+
+## Konvensi Pembaruan
+
+1. Setiap penambahan dokumen baru, perubahan keputusan melalui ADR, atau impor sumber tertulis (`BD-02`) wajib menambahkan entri baru pada tabel di atas.
+2. Penguncian baseline dokumentasi per wave memerlukan konfirmasi eksplisit pengguna; dokumen tidak boleh ditandai `Approved` secara sepihak.
+3. Master Plan tingkat tinggi (Revision 1.2 Final Candidate v2) telah dibekukan setelah `BD-06 APPROVED BY USER`; perubahan arsitektur atau keputusan selanjutnya dicatat melalui [ADR-INDEX.md](../07-decisions/ADR-INDEX.md) dan revisi dokumen SSOT terkait.
