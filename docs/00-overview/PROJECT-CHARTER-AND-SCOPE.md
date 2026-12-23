@@ -19,7 +19,7 @@
 | :--- | :--- | :--- |
 | **A. AIVIS Web** | `aivis-web/` | Staff Portal, Client Portal, Project Management, Operational Management, Reporting, Commercial Workflow, dan Financial Workflow. |
 | **B. AIVIS Field** | `aivis_mobile/` | Aplikasi mobile Flutter offline-first untuk akses Work Order, pelaksanaan Field Inspection, pengambilan Evidence immutable, penyimpanan offline, dan sinkronisasi terkendali ke Backend. |
-| **C. Visual Intelligence** | Terintegrasi pada `aivis-web/` (`laravel/ai` v1.6.0) | Computer Vision dan Preliminary Visual Screening untuk mendeteksi indikasi visual awal terkait korosi sebagai bagian dari alur inspeksi berbantuan AI (*advisory-only*). |
+| **C. Visual Intelligence** | Direncanakan pada `aivis-web/` *(dependensi `laravel/ai` v1.6.0 tercantum di `composer.lock`; integrasi aplikasi & `config/ai.php` belum tersedia)* | Computer Vision dan Preliminary Visual Screening (*advisory-only*) untuk indikasi visual awal terkait korosi yang **direncanakan pada Phase 4** (`DD-01`..`DD-03` tetap `[Pending Decision]`). Saat ini implementasi modul Visual Intelligence belum tersedia, pengujian awal hanya menggunakan dataset/fixture uji yang lolos `Privacy Gate` fail-closed serta kebijakan data/training provider, sedangkan Original Evidence klien dan data rahasia industri tetap dilarang keras dikirim ke provider/model AI mana pun (`ADR-001`). |
 
 ---
 
@@ -29,7 +29,7 @@
 2. Pembuatan quotation, verifikasi kesiapan komersial, dan persetujuan pembuatan Project (`BP-02`).
 3. Perencanaan proyek inspeksi: pendaftaran Asset, Inspection Plan, required Inspection Points, serta penerbitan Work Order (`BP-03`).
 4. Eksekusi inspeksi lapangan offline-first di AIVIS Field, perekaman Result/Exception, pengambilan Original Evidence immutable, dan sinkronisasi idempoten ke Backend (`BP-04`).
-5. Manajemen Finding, Preliminary Visual Screening berbantuan AI, Technical Review formal, dan revisi berizin atas hasil inspeksi (`BP-05`).
+5. Manajemen Finding, Manual Annotation, Technical Review formal, dan revisi berizin atas hasil inspeksi (`BP-05`), disertai modul Preliminary Visual Screening berbantuan AI (*advisory-only*) yang saat ini dibatasi pada evaluasi internal atas dataset/fixture uji terisolasi — **bukan** fitur analisis atas Original Evidence klien dalam alur inspeksi produksi (`ADR-001`).
 6. Penyusunan satu main final Inspection Report per Project, versi revisi laporan, dan pengiriman terkendali melalui Client Portal (`BP-06`).
 7. Pengelolaan Invoice (deposit, milestone, atau final billing terms), verifikasi pembayaran, serta proses Follow-up dan Reinspection melalui `Reinspection Request` (`BP-07`).
 8. Pengelolaan akun Staff dan Client secara terkontrol (tanpa registrasi publik bebas), Notification informasional (`BR-113`), dan Audit Trail terlindungi (`BR-114`).
@@ -62,7 +62,7 @@ AIVIS Sentinel **secara eksplisit tidak mencakup**:
    - AI **tidak boleh** menggantikan otoritas Technical Reviewer.
 2. **Pemisahan Skor vs. Severity:** `AI confidence score` **bukan** `Finding severity`.
 3. **Otoritas Keputusan Teknis:** Technical Reviewer tetap menjadi satu-satunya otoritas keputusan teknis resmi.
-4. **Immutability Bukti:** Original Evidence bersifat **immutable**; Annotation disimpan sebagai objek terpisah yang mereferensikan Original Evidence.
+4. **Immutability Bukti & Larangan Input AI (`ADR-001`):** Original Evidence klien bersifat **immutable** dan **tidak digunakan sebagai input maupun dikirim kepada provider/model AI mana pun** tanpa pengecualian dalam kebijakan yang berlaku. Annotation yang dapat merujuk Original Evidence klien hanyalah **Annotation manual Inspector/Reviewer** (disimpan terpisah tanpa mengubah biner asli), sedangkan AI Advisory Annotation hanya berlaku pada evaluasi internal dataset/fixture uji terisolasi (tanpa `evidence_id` klien dan bukan bagian analisis Evidence klien di alur produksi).
 
 ---
 

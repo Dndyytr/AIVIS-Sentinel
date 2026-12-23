@@ -24,14 +24,15 @@
    - Isolasi tenant Client Portal: Client A mengakses resource Client B wajib `403`/`404`.
    - Field Inspector mengakses Work Order milik inspector lain wajib `403`.
 3. **Sync, Partial Upload, Timeout Idempotency & `/finalize` (`BR-111`, `BR-112`, `INV-03`, `INV-04`):**
-   - Penolakan `422` bila ada required Inspection Point kosong tanpa exception+alasan (`BR-111`).
-   - Partial sync: metadata + results diterima namun 1+ file Evidence belum terunggah → **field respons API** `server_sync_status` tetap `Pending` (belum ada record pada `sync_receipts`, sehingga agregat `Synchronization Status` Session belum `Synced`) dan `/finalize` menolak `422` dengan daftar `missing_evidence_uuids`.
-   - Verifikasi checksum SHA-256: mismatch ditolak `422` & tercatat di `evidence_upload_attempts`.
-   - **Idempotent retry pasca timeout:** pengiriman ulang dengan `Idempotency-Key` sama tidak menciptakan duplikasi record maupun file dan mengembalikan ack konsisten.
-   - **Conflict (`409`):** percobaan menimpa Inspection Session ketika agregat `Synchronization Status` Session di Backend sudah `Synced` ditolak dengan `409 Conflict` (sementara `Inspection Session Business Status = Submitted` juga tidak pernah dikembalikan atau ditimpa diam-diam); koreksi hanya berhasil melalui alur authorized revision (`result_revisions` — `BR-112`).
+   - Penolakan `422` bila ada required Inspection Point gagal `BR-111` / aturan kondisional `result_outcome` (Verbatim Title Case: `Normal`/`Finding` wajib `result_value`; `Not Accessible`/`Not Applicable` wajib `exception_status` + `exception_reason`).
+   - Session create mengembalikan `201 Created` + `Location` (baru), `200 OK` (replay identik), dan `409 SESSION_CLIENT_UUID_PAYLOAD_MISMATCH` (UUID sama beda payload).
+   - Partial sync & upload signed `PUT` URL (`15` menit, tanpa body, JPEG/PNG maks. `25 MB`, magic bytes + SHA-256, unique staging + atomic promotion): `/finalize` (tanpa body, UUID-v4) menolak `422 SESSION_FINALIZATION_NOT_READY` (non-terminal; dievaluasi ulang dengan key sama) tanpa membuat `sync_receipts`; sukses mengembalikan `sync_receipt_id`, strict `1:1` `sync_receipts`, & maks. `1` draft `preliminary_finding` per `result_outcome = Finding` (replay bebas duplikat).
+   - **Idempotent retry pasca timeout:** `UNIQUE (client_id, endpoint, idempotency_key)` (retensi `90` hari terminal); key sama beda payload → `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`.
+   - **Conflict (`409`):** mapping 5 kode (`meta.reconciliation_required`) + payload identik pada server `Synced` = successful reconciliation (bukan `409`); koreksi pasca-submit lewat `BR-112`.
 4. **AI Governance Firewall (Phase 4 — `[Proposed Implementation Design]`):**
    - Menggunakan fake/mock `laravel/ai` (tanpa panggilan API eksternal pada CI).
-   - Membuktikan job AI hanya menulis ke tabel advisory usulan `ai_preliminary_analyses` (dan opsional anotasi dengan contoh `author_type = "ai_advisory"` — `[Proposed Example — Not Official Enum]`), tidak pernah membuat Finding terkonfirmasi atau mengisi `formal_severity`.
+   - **Uji negatif `Privacy Gate` fail-closed (`ADR-001`):** percobaan mengirim Original Evidence klien, data rahasia industri, atau input yang tidak lolos klasifikasi kebijakan training provider (`mayTrainOnYourPrompts = true` hanya data sintetis/publik; kebijakan unknown = blokir) wajib ditolak sebelum panggilan provider (nol request AI keluar).
+   - Membuktikan job AI pada dataset/fixture uji yang diizinkan hanya menulis ke domain evaluasi AI terisolasi (`ai_preliminary_analyses` `[Proposed]` dengan `test_fixture_id`/`test_input_sha256` serta anotasi evaluasi uji terpisah), tidak pernah merujuk `evidence_id` Original Evidence klien, tidak pernah ditampilkan sebagai overlay pada Client Evidence Viewer, serta tidak pernah membuat `Finding` terkonfirmasi atau mengisi `formal_severity`.
 5. **Reporting, Billing, Reinspection & Audit Trail (`INV-05`..`INV-11`, `BR-113`, `BR-114`):**
    - Maksimal 1 main final report per Project (`INV-07`); revisi menghasilkan versi baru (`INV-08`).
    - Invoice deposit/milestone terbit tanpa menunggu final report (`INV-09`).
@@ -46,7 +47,7 @@
    - Mobile tidak menyimpulkan status Server dari timeout;
    - Rekonsiliasi via `GET /api/v1/sync/sessions/{clientUuid}/status` atau retry selektif dengan `Idempotency-Key` sama berjalan tanpa duplikasi;
    - Agregat lokal berubah ke `Synced` hanya setelah respons resmi `/finalize`.
-4. Skenario `401` (stop loop, minta re-auth), `422` (tampilkan detail validasi), dan `409 Conflict` (tampilkan status `Conflict` tanpa menimpa data).
+4. Skenario `401` (stop loop, minta re-auth), `422` biasa vs `SESSION_FINALIZATION_NOT_READY` (non-terminal retry key sama), `429` (`Retry-After`), backoff `2s` → `5m` (maks. `10` attempt/siklus), dan `409 Conflict` (stop retry, Local Conflict Quarantine non-destruktif; payload identik `Synced` = `Resolved / Server Acknowledged` lokal).
 5. Verifikasi keamanan token: Sanctum PAT hanya dibaca/ditulis melalui `flutter_secure_storage`, tidak pernah ke `GetStorage` atau log.
 
 ---

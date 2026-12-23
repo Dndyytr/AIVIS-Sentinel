@@ -13,7 +13,7 @@
 | **Composer** | v2 | Digunakan untuk dependensi PHP & script `composer ci:check`. |
 | **Node.js & npm** | Node 22+ (`@types/node ^22.13.5`, `vite-plus 1.8.0`) | `aivis-web/package.json` menggunakan Vite Plus (`vp`). |
 | **Flutter & Dart** | Flutter `3.50.2` (stable), Dart SDK constraint `^3.13.4` | Android compile memakai Java 17 (`aivis_mobile/android/app/build.gradle.kts`). |
-| **Database** | Lokal starter: SQLite (`aivis-web/database/database.sqlite`) | Rekomendasi produksi: PostgreSQL 16+ (`TD-01` `[Pending Decision]`); jangan mengubah DB lokal sebelum `TD-01`/`BD-03` disetujui. |
+| **Database** | Lokal starter: SQLite (`aivis-web/database/database.sqlite` + `phpunit.xml` `:memory:`) — **hanya solusi transisi lokal**, bukan target final | Canonical target AIVIS Web Backend: **MySQL 8.4 LTS (InnoDB)** (`TD-01` / [ADR-009](../07-decisions/ADR-009-canonical-backend-database-mysql-8-4-lts.md) **`Approved`**, menggantikan `ADR-002`; `Implementation Not Authorized`, `Not Yet Verified`); AIVIS Field tetap **Drift/SQLite** (`TD-07`). **Blocker lingkungan & CI terverifikasi (`2026-12-21`):** `PATH` `mysql` mengarah ke XAMPP **MariaDB `10.4.32`** (tidak kompatibel penuh dengan MySQL `8.4`); folder `C:\laragon\bin\mysql\mysql-8.4.3-winx64` tersedia tetapi status server **`NOT VERIFIED`**; PHP `8.4.26` sudah mengaktifkan `pdo_mysql`/`mysqli`; `aivis-web/.github/workflows/tests.yml` memakai PHP `8.3` tanpa service container MySQL `8.4` dan berada di luar root `.github/` (`DD-07`/`OQ-15`). Jangan mengubah `PATH`, `.env`, `phpunit.xml`, CI, atau DB lokal sebelum otorisasi terpisah. |
 
 ---
 

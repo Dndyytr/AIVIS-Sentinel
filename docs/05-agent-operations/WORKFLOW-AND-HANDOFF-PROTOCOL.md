@@ -27,11 +27,11 @@ flowchart TD
    - **`BD-06` (`[Approved by User]`):** Gate persetujuan baseline Master Plan sebelum Phase 2 dimulai.
    - **`BD-01` (`[Approved with Conditions]`):** Preflight keamanan repository existing dan tata kelola penggunaan Git (termasuk branch/worktree workflow) oleh agent.
    - **`BD-02` (`[Pending Source Input]` / `[Pending Decision]`):** Gate penguncian katalog requirement, ID resmi (`FR`/`SR`/`NFR`/`UC`/`BR-001..110`), status verbatim di Wave 1, serta keputusan terpisah untuk salinan UML. **Kekosongan `BD-02` tidak menghentikan pekerjaan Phase 2+ yang tidak bergantung pada katalog requirement tersebut.**
-   - **`BD-05` (`[Pending Decision]`):** Checkpoint operasional Agent Engineering Setup di Wave 4 serta syarat operasional sebelum Kilo Code diaktifkan untuk implementasi mobile produksi.
+   - **`BD-05` (`[Pending Decision]`):** Checkpoint operasional Agent Engineering Setup di Wave 4 (audit MCP Antigravity, audit 10 jalur inference `A–J` & kepatuhan [ADR-001](../07-decisions/ADR-001-kilo-gateway-free-router-policy.md), fail-closed) serta syarat operasional sebelum Kilo Code diaktifkan untuk implementasi mobile produksi.
    - **`BD-03` & `BD-04` (`[Pending Decision]`):** Gate masuk sebelum implementasi **Phase 3 / Vertical Slice 1** dimulai (`BD-03` untuk teknis/skema/dependensi; `BD-04` untuk kebijakan kewajiban 2FA per role).
    - **Keputusan `TD-*` dan `DD-*`:** Hanya memblokir task yang memang bergantung pada keputusan teknis atau desain terkait.
 2. **Task Assignment & Single Ownership:** Sebelum pekerjaan dimulai, tepat **satu** agent ditunjuk sebagai implementation owner (`Antigravity` untuk `aivis-web/` / `docs/`, **atau** `Kilo Code` untuk `aivis_mobile/`).
-3. **Evaluasi & Freeze Kontrak API:** Bila task menyentuh endpoint, payload, header (`Idempotency-Key`, `X-Content-SHA256`), atau semantik sync, perubahan wajib diselesaikan dan dibekukan di [API-CONTRACT.md](../02-architecture/API-CONTRACT.md) sebelum kerja paralel dimulai.
+3. **Evaluasi & Freeze Kontrak API:** Bila task menyentuh endpoint, payload, header (`Idempotency-Key`), field manifest (`sha256_checksum`), atau semantik sync/signed `PUT` upload, perubahan wajib diselesaikan dan dibekukan di [API-CONTRACT.md](../02-architecture/API-CONTRACT.md) sebelum kerja paralel dimulai.
 4. **Isolasi Branch / Worktree:** Pekerjaan implementasi lintas fase dijalankan pada branch atau worktree terpisah sesuai ketentuan `BD-01` (lihat Bagian 5).
 5. **Implementasi Terbatas:** Owner bekerja ketat di dalam direktori miliknya, mematuhi [SECURITY-AND-PRIVACY.md](../04-quality/SECURITY-AND-PRIVACY.md) dan invariant `BR-111`..`BR-114` / `INV-01`..`INV-11`.
 6. **Gate Verifikasi Rutin:** Owner menjalankan seluruh pemeriksaan statis dan automated tests sesuai [DEFINITION-OF-DONE.md](../04-quality/DEFINITION-OF-DONE.md) (`composer ci:check` untuk `aivis-web/`, `flutter analyze` & `flutter test` untuk `aivis_mobile/`).
@@ -70,7 +70,7 @@ Setiap handoff antar-agent atau laporan penyelesaian task wajib memuat **delapan
 5. **Ringkasan Hasil Implementasi:** <perilaku yang diterapkan, tanpa mengarang simbol/ID>
 6. **Bukti Pengujian & Static Gates:** <output aktual composer ci:check / flutter analyze & flutter test; atau alasan bila belum dijalankan>
 7. **Risiko Terbuka & Status Operasional:**
-   - <risiko teknis, ketergantungan gate Pending Decision, atau catatan rate limit HTTP 429 OpenRouter / audit model efektif Kilo jika relevan>
+   - <risiko teknis, ketergantungan gate Pending Decision, atau catatan rate limit HTTP 429 / audit model efektif & privasi ADR-001 (`kilo/openrouter/free` atau opsi OpenRouter BYOK USD 0, `mayTrainOnYourPrompts`) jika relevan>
 8. **Langkah Berikutnya yang Menunggu Persetujuan:** <audit Codex / review kontrak / izin commit pengguna>
 ```
 
@@ -79,7 +79,7 @@ Setiap handoff antar-agent atau laporan penyelesaian task wajib memuat **delapan
 ## 4. Ketentuan API Contract Freeze Sebelum Kerja Paralel `[Confirmed]`
 
 Sebelum **Antigravity** (`aivis-web/`) dan **Kilo Code** (`aivis_mobile/`) mengerjakan endpoint sinkronisasi atau Work Order secara paralel:
-1. Seluruh path endpoint, metode HTTP, header (`Accept`, `Authorization`, `Idempotency-Key`, `X-Content-SHA256`), kode status error (`401`, `403`, `409`, `422`, `429`, `5xx`), serta pemetaan field respons (`business_status`, `server_sync_status`, `server_ack_at`, `missing_evidence_uuids`) wajib tertulis lengkap di [API-CONTRACT.md](../02-architecture/API-CONTRACT.md).
+1. Seluruh path endpoint, metode HTTP, header (`Accept`, `Authorization`, `Idempotency-Key`), field integritas manifest (`sha256_checksum` pada `POST /api/v1/sync/sessions` — upload biner memakai signed `PUT` URL tanpa body `/upload`, `ADR-007`), kode status error (`400`, `401`, `403`, `404`, `409`, `413`, `422`, `429`, `5xx`), serta pemetaan field respons (`business_status`, `server_sync_status`, `server_ack_at`, `missing_evidence_uuids`) wajib tertulis lengkap di [API-CONTRACT.md](../02-architecture/API-CONTRACT.md).
 2. Contoh payload JSON ilustratif tidak boleh memakai hash palsu file kosong atau menyamarkan contoh enum `[Proposed Example — Not Official Enum]` sebagai enum final.
 3. Kedua pihak (Antigravity sebagai penyusun backend & Kilo Code sebagai konsumer mobile) menyetujui freeze kontrak secara eksplisit sebelum cabang paralel dibuka.
 4. Perubahan pasca-freeze memicu pembaruan [API-CONTRACT.md](../02-architecture/API-CONTRACT.md) dan re-handoff wajib ke agent pasangan.
@@ -88,12 +88,13 @@ Sebelum **Antigravity** (`aivis-web/`) dan **Kilo Code** (`aivis_mobile/`) menge
 
 ## 5. Ketentuan Branch / Worktree & Perlindungan Baseline (`BD-01`) `[Confirmed]`
 
-Mengacu pada status repository Git terkini pada branch `main` (HEAD `b6ed9b6`; `origin/main` sudah diperbarui hingga `b6ed9b6`) dan hasil audit `BD-01` (`[Approved with Conditions]`):
+Mengacu pada status repository Git terkini pada branch `main` (HEAD **`6961261`**; `origin/main` sudah diperbarui hingga **`6961261`**; commit message: `docs: add Phase 2 Wave 4 agent operations`; bukti push: `b6ed9b6..6961261 main -> main`) dan hasil audit `BD-01` (`[Approved with Conditions]`):
 1. **Aset & Riwayat Commit Baseline Wajib Utuh:**
    - `5fb22aa`: initial commit (*first commit*).
    - `827c9cc`: CSS foundation (`aivis-web/resources/css/app.css`, SHA-256 `074551EF1E3C035F358E6DEC2A6B50FA6DE79A591CC09694149E2ACEAAC7A594`).
-   - `6b77e58`: root `.gitignore` dan untrack Gradle build report (`chore: add root gitignore and untrack Gradle build report`).
-   - `b6ed9b6`: dokumentasi Phase 2 Wave 0–3 (`docs: add Phase 2 Wave 0-3 project documentation`, sudah ter-push ke `origin/main`).
+   - `6b77e58`: root `.gitignore` dan untrack Gradle build report (`chore: add root gitignore and untrack Gradle build report` — sudah di-commit dan di-push).
+   - `b6ed9b6`: dokumentasi Phase 2 Wave 0–3 (`docs: add Phase 2 Wave 0-3 project documentation` — tercatat dalam sejarah commit).
+   - `6961261`: dokumentasi Phase 2 Wave 4A (`docs: add Phase 2 Wave 4 agent operations` — HEAD terbaru & tersinkron di `origin/main`).
    - Seluruh commit di atas **wajib dipertahankan utuh** tanpa `amend`, `rebase`, `reset`, atau history rewrite; direktori/file `.github/modernize/`, `aivis-web/chisel.php`, `aivis-web/chisel-paths.php`, instalasi Laravel Boost di `aivis-web/`, dan 30 file gambar UML di lokasi arsip asal tidak boleh dihapus/diubah tanpa keputusan tersendiri.
 2. **Aturan Branch & Worktree Kerja Paralel:**
    - Penerapan workflow branch/worktree kolaboratif tunduk pada otorisasi `BD-01`; implementasi Phase 3+ tidak dilakukan bertumpuk tanpa kendali langsung di `main`, dan pekerjaan paralel `aivis-web/` serta `aivis_mobile/` menggunakan branch fitur atau worktree Git terpisah setelah gate fase terkait (`BD-03`, `BD-04`, `BD-05`) terpenuhi.
@@ -110,7 +111,7 @@ Selaras dengan [DEFINITION-OF-DONE.md](../04-quality/DEFINITION-OF-DONE.md) dan 
 | **1** | **Security & Authorization** | Perubahan Fortify, penerapan kebijakan 2FA per role (`BD-04`), Sanctum PAT, RBAC Policy (`Role` Enum), isolasi tenant Client Portal (`client_id`), atau penonaktifan `DELETE /settings/profile` & deaktivasi akun. | Tidak ada kebocoran akses lintas tenant (`client_id`), bypass auth/2FA, public registration terbuka kembali, atau penyimpanan token di tempat tidak aman. |
 | **2** | **Database Migration & Data Integrity** | Migration skema inti (`TD-01`/`BD-03`), constraint `Quotation = Accepted AND Commercial Readiness = Verified` (`INV-02`), struktur `reinspection_requests` (`INV-05`/`INV-06`), tabel revisi `result_revisions` (`BR-112`), atau pertahanan berlapis `audit_logs` (`BR-114`). | Integritas FK (`ON DELETE RESTRICT`), ketiadaan bypass validasi komersial, proteksi DB runtime privilege pada `audit_logs`, dan ketiadaan SSOT ganda. |
 | **3** | **Offline Sync & Evidence Integrity** | Pemisahan `Inspection Session Status` vs `Synchronization Status`, Local vs Server State Authority, partial sync, idempotency replay (`Idempotency-Key`), `/finalize`, `409 Conflict`, atau verifikasi SHA-256 & immutability Original Evidence. | Timeout tidak menurunkan `Submitted -> In Progress` dan tidak mengasumsikan status Server; retry bebas duplikasi; tidak ada dua sumber acknowledgment (`sync_receipts` tunggal). |
-| **4** | **AI Governance Firewall** | Perubahan rancangan adapter AI (`VisualScreeningService` / `laravel/ai` v1.6.0) yang menyentuh batas advisory vs konfirmasi `Finding` / `formal_severity` atau kebijakan privasi data model AI. | Nol jalur tulis dari AI ke tabel konfirmasi `Finding` atau kolom severity resmi; zero leak `.env`/PII/Original Evidence ke provider AI tanpa izin privasi. |
+| **4** | **AI Governance Firewall** | Perubahan rancangan adapter AI (`VisualScreeningService` / `laravel/ai` v1.6.0) yang menyentuh batas advisory vs konfirmasi `Finding` / `formal_severity` atau kebijakan privasi data model AI. | Nol jalur tulis dari AI ke tabel konfirmasi `Finding` atau kolom severity resmi; larangan keras tanpa pengecualian mengirim `.env`/API Key/token/secrets/PII/dump DB/Original Evidence klien/data rahasia industri ke provider AI mana pun (`ADR-001` & `SECURITY-AND-PRIVACY.md`). |
 | **5** | **Critical Debugging** | Root-cause analysis bug *race condition*, deadlock outbox, atau kerusakan integritas data lintas stack yang tidak terselesaikan lewat alur debugging & test standar. | Pembuktian akar masalah beserta regresi test yang menutup celah secara permanen. |
 
 ---

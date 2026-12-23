@@ -35,7 +35,7 @@ flowchart LR
 - **Tujuan Terkonfirmasi:** Penyusunan dan persetujuan Quotation, verifikasi Commercial Readiness, serta persetujuan pembentukan Project.
 - **Aturan & Invariant Kunci:**
   - `INV-02`: `Project` hanya dapat dibuat jika **`Quotation = Accepted`** **AND** **`Commercial Readiness = Verified`**.
-  - Representasi penyimpanan skema `Commercial Readiness` di database masih `[Pending Decision]` (`OQ-09`).
+  - Penyimpanan `Commercial Readiness` menggunakan tabel terpisah **`commercial_readiness_verifications`** (`ADR-003`), dengan keputusan bisnis `DP-01`–`DP-09` diratifikasi pada `2026-12-22` (tanpa `PO`/`DP`/`SPK` wajib baku, metadata-only di tahap awal/VS1, pemisahan tegas dari `Invoice`/`Payment` `BP-07`, kardinalitas `1:1` `Quotation → 0..1 Project`, `Verified` terkunci pasca-`Project`; lihat [ADR-003](../07-decisions/ADR-003-commercial-readiness-verifications-table.md) `§4.1`). Detail teknis fisik MySQL `8.4`, vocab penolakan, skema audit komersial, & kebijakan PDF bila upload dibuka kelak tetap terbuka (`OQ-09`).
 - **Detail Aktivitas & Decision Points Rinci:** `[Pending Source Input]` (`OQ-08`).
 
 ### BP-03 — Inspection Project Planning `[Confirmed]`
@@ -53,12 +53,14 @@ flowchart LR
 - **Detail Aktivitas & Exception Flow Tambahan:** `[Pending Source Input]` (`OQ-08`).
 
 ### BP-05 — Finding Management & Technical Review `[Confirmed]`
-- **Tujuan Terkonfirmasi:** Pengelolaan Finding dari hasil inspeksi, eksekusi Preliminary Visual Screening oleh AI sebagai alat bantu awal, serta penelaahan dan keputusan formal oleh Technical Reviewer.
+- **Tujuan Terkonfirmasi (Pemisahan Alur Produksi vs. Evaluasi AI Terisolasi):**
+  1. **Alur Operasional Produksi (Finding & Technical Review):** Pengelolaan Finding dari hasil inspeksi, penelaahan Inspection Results, Original Evidence klien, dan Manual Annotation (Inspector/Reviewer) oleh Technical Reviewer untuk konfirmasi formal Finding dan penetapan severity resmi (`INV-06`), serta authorized revision pasca-submit (`BR-112`). AI Preliminary Analysis **tidak menjadi bagian dari alur produksi yang memproses Original Evidence klien**.
+  2. **Evaluasi Internal Visual Intelligence Terisolasi (`ADR-001` / `[Proposed]` / `[Pending Decision]` `DD-01`..`DD-03`):** Eksekusi Preliminary Visual Screening AI (*advisory-only*) hanya dijalankan secara internal pada dataset/fixture uji terisolasi yang memenuhi kebijakan privasi/training provider dan lolos `Privacy Gate` fail-closed (`mayTrainOnYourPrompts = true` hanya data sintetis/publik; `mayTrainOnYourPrompts = false` terverifikasi & disetujui untuk data non-sensitif internal).
 - **Aturan & Invariant Kunci:**
   - `BR-112`: Hasil yang telah disubmit hanya boleh dikoreksi melalui authorized revision dengan mempertahankan versi dan riwayat.
   - `INV-06`: `Original Finding` tidak boleh ditimpa.
-  - AI hanya bersifat *advisory-only* (tidak pernah mengonfirmasi Finding, menentukan severity resmi, menyatakan asset fitness, atau menggantikan Technical Reviewer; `AI confidence score` ≠ `Finding severity`).
-- **Detail Aktivitas & Alur Revisi Rinci:** `[Pending Source Input]` (`OQ-08`).
+  - `ADR-001` & Pagar AI: Original Evidence klien dan data rahasia industri dilarang keras dikirim kepada provider/model AI mana pun; AI hanya bersifat *advisory-only* (tidak pernah mengonfirmasi Finding, menentukan severity resmi, menyatakan asset fitness, atau menggantikan Technical Reviewer; `AI confidence score` ≠ `Finding severity`).
+- **Detail Aktivitas & Alur Revisi Rinci:** `[Pending Source Input]` (`OQ-08`). *(Tidak ada BP ID baru yang ditambahkan di dokumen ini.)*
 
 ### BP-06 — Inspection Report & Client Delivery `[Confirmed]`
 - **Tujuan Terkonfirmasi:** Penyusunan laporan inspeksi resmi, pengelolaan revisi laporan, dan pengiriman terkendali kepada Client melalui Client Portal.

@@ -1,7 +1,10 @@
 # Prompt Templates — AIVIS Sentinel
 
 > **Single Source of Truth (SSOT):** Template prompt standar siap pakai untuk mendelegasikan pekerjaan kepada **Antigravity**, **Kilo Code**, **Codex**, dan **ChatGPT**.
-> **Aturan Penggunaan:** Jangan memasukkan API Key, token, isi `.env`, PII Client/Staff, dump database produksi, atau Original Evidence klien ke dalam prompt mana pun ([SECURITY-AND-PRIVACY.md](../04-quality/SECURITY-AND-PRIVACY.md)).
+> **Aturan Privasi Wajib (`ADR-001` & [SECURITY-AND-PRIVACY.md](../04-quality/SECURITY-AND-PRIVACY.md)):**
+> - **Dilarang keras** mengirim ke dalam prompt maupun kepada **provider/model AI mana pun (gratis maupun berbayar, termasuk eksperimen, debugging, evaluasi, maupun inferensi produksi)**: **API Key**, **token**, **credentials**, **`.env`**, **secrets**, **PII Client/Staff**, **dump database produksi**, **Original Evidence milik klien beserta seluruh turunannya** (`thumbnail`, `preview`, `compression`, `redaction`, `crop`, `transformed image`, maupun salinan yang dapat ditelusuri kembali ke Evidence klien), dan **data rahasia industri** — **tanpa pengecualian** melalui persetujuan pengguna maupun penilaian privasi.
+> - **Source code privat AIVIS Sentinel** diperlakukan sebagai **non-public** dan hanya boleh dikirim ke provider/model yang terbukti memiliki kebijakan training dan retensi yang dapat diterima (`kilo/openrouter/free` hanya untuk tugas umum dengan informasi publik/sintetis).
+> - **Pemisahan cakupan:** Kebijakan provider agent pengembang (Antigravity, Kilo Code `ADR-001`) terpisah tegas dari **Visual Intelligence aplikasi** (`laravel/ai`, `DD-01`–`DD-03` `[Pending Decision]`). **Jangan melemahkan larangan privasi** di atas hanya karena suatu provider atau model berharga **USD 0**.
 
 ---
 
@@ -15,8 +18,8 @@ Bertindak sebagai Principal Software Architect & Full-Stack Laravel/React Engine
 <Jelaskan tujuan task secara spesifik, misal: Mengimplementasikan/memperbarui <fitur/endpoint/dokumen> sesuai fase <Phase/Slice/Wave> tanpa mengubah ruang lingkup yang disetujui.>
 
 # CONTEXT / SOURCE OF TRUTH
-- Acuan wajib: `docs/00-overview/GLOSSARY.md`, `docs/01-product/BUSINESS-RULES.md`, `docs/01-product/STATE-TRANSITIONS.md`, `docs/02-architecture/API-CONTRACT.md`, `docs/02-architecture/DATABASE-DESIGN.md`, `docs/02-architecture/DATA-DICTIONARY.md`, `docs/03-engineering/BACKEND-ENGINEERING.md`, `docs/03-engineering/WEB-FRONTEND-ENGINEERING.md`, `docs/04-quality/DEFINITION-OF-DONE.md`, dan `aivis-web/AGENTS.md`.
-- Baseline Git terbaru: branch `main`, HEAD `b6ed9b6` (`origin/main` sudah diperbarui hingga `b6ed9b6`; commit message: `docs: add Phase 2 Wave 0-3 project documentation`), dengan riwayat wajib utuh: `5fb22aa` (initial commit), `827c9cc` (CSS foundation `aivis-web/resources/css/app.css`), `6b77e58` (root `.gitignore` & untrack Gradle build report), dan `b6ed9b6` (dokumentasi Phase 2 Wave 0–3).
+- Acuan wajib: `AGENTS.md` (root), `docs/04-quality/TEST-AUTOMATION-AND-REGRESSION-POLICY.md` (kebijakan automated & regression testing wajib + target tetap Google Sheets `14RAbLDYTew7GsxF7M1aJ2MTvcNzQE2k-SUIPYEDToco` worksheet `WEB` ID `0` & `MOBILE` ID `826999016`), `docs/00-overview/GLOSSARY.md`, `docs/01-product/BUSINESS-RULES.md`, `docs/01-product/STATE-TRANSITIONS.md`, `docs/02-architecture/API-CONTRACT.md`, `docs/02-architecture/DATABASE-DESIGN.md`, `docs/02-architecture/DATA-DICTIONARY.md`, `docs/03-engineering/BACKEND-ENGINEERING.md`, `docs/03-engineering/WEB-FRONTEND-ENGINEERING.md`, `docs/04-quality/DEFINITION-OF-DONE.md`, dan `aivis-web/AGENTS.md`.
+- Baseline Git terbaru: branch `main`, HEAD **`6961261`** (`origin/main` sudah diperbarui hingga `6961261`; commit message: `docs: add Phase 2 Wave 4 agent operations`; bukti push: `b6ed9b6..6961261 main -> main`), dengan riwayat lengkap wajib utuh: `5fb22aa` (initial commit) → `827c9cc` (CSS foundation `aivis-web/resources/css/app.css`) → `6b77e58` (root `.gitignore` & untrack Gradle build report) → `b6ed9b6` (dokumentasi Wave 0–3) → `6961261` (dokumentasi Wave 4A).
 - Gate & Applicability (evaluasi berdasarkan fase, aktivitas, dan ruang lingkup task — jangan ubah status faktual secara sepihak):
   - `BD-06` (`[Approved by User]`): gate sebelum Phase 2.
   - `BD-01` (`[Approved with Conditions]`): berlaku untuk tindakan Git oleh agent & branch/worktree workflow sesuai otorisasi.
@@ -75,16 +78,16 @@ Bertindak sebagai `Flutter Mobile Engineer` (Single Implementation Owner untuk `
 <Jelaskan tujuan task Flutter secara spesifik di `aivis_mobile/`, misal: Mengimplementasikan <fitur offline/UI/sync client> sesuai kontrak API v1 yang telah dibekukan.>
 
 # CONTEXT / SOURCE OF TRUTH
-- Acuan wajib: `docs/02-architecture/API-CONTRACT.md`, `docs/02-architecture/MOBILE-OFFLINE-SYNC.md`, `docs/01-product/STATE-TRANSITIONS.md`, `docs/03-engineering/FLUTTER-ENGINEERING.md`, `docs/04-quality/SECURITY-AND-PRIVACY.md`, `docs/04-quality/TEST-STRATEGY.md`, `docs/04-quality/DEFINITION-OF-DONE.md`, dan `docs/05-agent-operations/TOOLS-MCP-AND-SKILLS-INVENTORY.md`.
+- Acuan wajib: `docs/02-architecture/API-CONTRACT.md`, `docs/02-architecture/MOBILE-OFFLINE-SYNC.md`, `docs/01-product/STATE-TRANSITIONS.md`, `docs/03-engineering/FLUTTER-ENGINEERING.md`, `docs/04-quality/SECURITY-AND-PRIVACY.md`, `docs/04-quality/TEST-STRATEGY.md`, `docs/04-quality/DEFINITION-OF-DONE.md`, `docs/05-agent-operations/TOOLS-MCP-AND-SKILLS-INVENTORY.md`, dan `docs/07-decisions/ADR-001-kilo-gateway-free-router-policy.md`.
 - Prinsip dominan: `Inspection Session Status` (`In Progress` / `Submitted`) terpisah tegas dari `Synchronization Status` (`Local Only` / `Pending` / `Syncing` / `Synced` / `Failed` / `Conflict`); Local State Authority != Server State Authority; Original Evidence immutable sejak capture di perangkat; timeout/503 tidak membuktikan status Server (rekonsiliasi lewat `GET /api/v1/sync/sessions/{clientUuid}/status` atau retry dengan `Idempotency-Key` sama).
-- Baseline Git & Gate Applicability: branch `main`, HEAD `b6ed9b6` (`origin/main` sudah diperbarui hingga `b6ed9b6`; riwayat `5fb22aa` -> `827c9cc` -> `6b77e58` -> `b6ed9b6`). Terapkan gate sesuai fase & ruang lingkup task: `BD-05` sebelum aktivasi produksi Kilo Code; `BD-03` (dependensi & arsitektur) dan `BD-04` (kebijakan 2FA per role) sebelum implementasi produksi Phase 3 / Vertical Slice 1; `BD-01` untuk operasi branch/worktree.
+- Baseline Git & Gate Applicability: branch `main`, HEAD **`6961261`** (`origin/main` sudah diperbarui hingga `6961261`, bukti push `b6ed9b6..6961261 main -> main`; riwayat `5fb22aa` -> `827c9cc` -> `6b77e58` -> `b6ed9b6` -> `6961261`). Terapkan gate sesuai fase & ruang lingkup task: `BD-05` sebelum aktivasi produksi Kilo Code; `BD-03` (dependensi & arsitektur) dan `BD-04` (kebijakan 2FA per role) sebelum implementasi produksi Phase 3 / Vertical Slice 1; `BD-01` (`[Approved with Conditions]`) untuk operasi branch/worktree.
 
-# KEBIJAKAN WAJIB MODEL, BILLING & PRIVASI KILO CODE (NON-NEGOTIABLE)
-1. **Wajib OpenRouter BYOK USD 0 Terverifikasi:** Sebelum bekerja, pastikan model efektif sesi (cek precedence 5 tingkat: `Session Override` -> `Last Picked per Agent` -> `Per-Agent Model Config` -> `Global Model Config`) berasal dari OpenRouter BYOK dengan harga **prompt = USD 0 dan completion = USD 0**, serta terverifikasi mendukung tool calling, context window, dan structured output.
-2. **Dilarang Kilo Gateway & Auto Free:** DILARANG keras menggunakan Kilo Gateway, `Auto Free`, `kilo-auto/free`, maupun `kilo-auto/small` sebagai model utama, background model, atau fallback.
-3. **Dilarang Override Model Berbayar:** Pastikan `small_model`, `subagent_model`, `memory_model`, `agent.compaction.model`, `agent.<name>.model`, per-task/workflow override tidak menunjuk model berbayar. Autocomplete harus nonaktif, dan Speech-to-Text (`experimental.speech_to_text_*`) harus nonaktif kecuali terverifikasi USD 0 via OpenRouter BYOK.
-4. **Prinsip Fail-Closed:** Jika model efektif sesi atau kepastian biaya USD 0 pada jalur mana pun tidak dapat diverifikasi, atau jika terjadi HTTP `429` / provider unavailable pada OpenRouter, **HENTIKAN eksekusi segera** dan laporkan ke pengguna tanpa mencoba fallback berbayar.
-5. **Larangan Kebocoran Secret & Data Sensitif:** DILARANG mengirim `.env`, API Key, secrets, credentials, token Sanctum, dump DB produksi, PII Client/Staff, atau Original Evidence milik klien ke provider/model gratis. Gunakan hanya data & gambar uji sintetis non-sensitif.
+# KEBIJAKAN WAJIB MODEL, BILLING & PRIVASI KILO CODE — ADR-001 (NON-NEGOTIABLE)
+1. **Jalur Resmi Diizinkan (`ADR-001` — menggantikan kebijakan BYOK-only Master Plan Rev 1.2):** Sebelum bekerja, pastikan model efektif sesi (cek precedence 5 tingkat: `Session Override` -> `Last Picked per Agent` -> `Per-Agent Model Config` -> `Global Model Config`) hanya menunjuk **`kilo/openrouter/free`** (Kilo Gateway menuju free router `openrouter/free`) atau **opsi OpenRouter BYOK USD 0 terverifikasi** — dengan verifikasi 8 syarat zero-cost (prompt = USD 0, completion = USD 0, biaya tambahan request/image/web search/modality, tool calling, context window, structured output, provider & underlying model, nol paid fallback). Jangan mengunci nama underlying model secara permanen.
+2. **Dilarang Kilo Auto & Paid Fallback:** DILARANG keras menggunakan `kilo-auto/free`, `kilo-auto/small` (tidak disetujui oleh `ADR-001` terlepas dari resolusi harga underlying mengikuti akun/saldo Gateway), Kilo Auto Efficient, Kilo Auto Frontier, maupun model berbayar / paid fallback. Jangan menyamakan `kilo/openrouter/free` dengan `kilo-auto/free` atau `openrouter/free` BYOK langsung. **NVIDIA NIM** (`moonshotai/kimi-k3.1-pro` adalah Free Endpoint trial NVIDIA; penggunaan dapat dicatat untuk keamanan & peningkatan produk sehingga data pribadi/rahasia dilarang dikirim) bersifat opsional, bukan fallback otomatis, dan dilarang dimasukkan ke fallback/model utama Kilo tanpa persetujuan & audit terpisah.
+3. **Audit 10 Jalur Inference (`A–J`):** Pastikan `small_model` tidak memakai `kilo-auto/small`; `subagent_model`, `memory_model`, `agent.compaction.model`, per-agent override (`agent.<name>.model`), dan per-task/workflow override hanya mewarisi atau menunjuk jalur yang diizinkan `ADR-001`. Speech-to-Text (`experimental.speech_to_text_*`) tetap nonaktif sampai jalur biaya & privasinya lolos audit `BD-05` *(audit statis `BD-05B` `2026-12-20` pada versi aktif `kilocode.kilo-code@7.10.0`: `Autocomplete` telah dihapus pada `7.8.43` PR `#16698`; 3 MCP lokal diisolasi sementara `"enabled": false` via `BD-05C`; live UI tetap `NOT VERIFIED`)*.
+4. **Prinsip Fail-Closed:** Jika tarif USD 0, provider, underlying route, atau model efektif tidak dapat diverifikasi, atau jika terjadi HTTP `429` (`Kilo Gateway Free Models` `200 req/jam/IP` vs `OpenRouter Direct` `20 RPM` / `50` / `1.000 RPD` per `2026-12-17`) atau provider unavailable, **HENTIKAN eksekusi segera** dan laporkan ke pengguna tanpa fallback ke model berbayar.
+5. **Larangan Kebocoran Secret & Privasi `mayTrainOnYourPrompts = true` (Tanpa Pengecualian):** DILARANG keras mengirim kepada provider/model AI mana pun (gratis maupun berbayar): API Key, token, credentials, `.env`, secrets, PII Client/Staff, dump DB produksi, **Original Evidence milik klien beserta seluruh turunannya** (`thumbnail`, `preview`, `compression`, `redaction`, `crop`, `transformed image`, salinan traceable), maupun **data rahasia industri** (tanpa pengecualian). `kilo/openrouter/free` hanya untuk tugas umum dengan informasi publik/sintetis; source code privat AIVIS hanya lewat provider/model yang terbukti memiliki kebijakan training dan retensi yang dapat diterima; catat data policy & retention underlying provider. Patuhi juga `AGENTS.md` (root) & `docs/04-quality/TEST-AUTOMATION-AND-REGRESSION-POLICY.md` (target tetap Google Sheets `14RAbLDYTew7GsxF7M1aJ2MTvcNzQE2k-SUIPYEDToco`).
 
 # SCOPE & DIREKTORI YANG DIIZINKAN
 - Hanya bekerja di dalam direktori `aivis_mobile/` (kecuali membaca dokumen SSOT di `docs/` secara read-only).
@@ -106,7 +109,7 @@ Bertindak sebagai `Flutter Mobile Engineer` (Single Implementation Owner untuk `
 - Penanganan `200`, `401`, `403`, `409 Conflict`, `422`, dan `Timeout / 503` sesuai kontrak API v1 tanpa duplikasi record/file.
 
 # REQUIRED OUTPUT
-1. Konfirmasi pemeriksaan model efektif OpenRouter BYOK USD 0 & tidak adanya trigger rate limit/billing fallback.
+1. Konfirmasi pemeriksaan model efektif sesuai `ADR-001` (`kilo/openrouter/free` atau opsi OpenRouter BYOK USD 0), underlying provider/data policy, & tidak adanya trigger rate limit/paid fallback.
 2. Daftar file berubah di `aivis_mobile/` + ringkasan implementasi.
 3. Handoff Report standar (Format `WORKFLOW-AND-HANDOFF-PROTOCOL.md` Bagian 3), termasuk identifikasi apakah menyentuh Trigger Kritis #3 (Offline Sync & Evidence Integrity) untuk audit Codex.
 
@@ -116,7 +119,7 @@ Bertindak sebagai `Flutter Mobile Engineer` (Single Implementation Owner untuk `
   - `flutter test` (termasuk unit/widget test untuk `BR-111`, ketahanan state offline `Submitted + Pending`, timeout reconciliation, `401`/`409`/`422`, dan verifikasi tidak ada token di `GetStorage`/log).
 
 # STOP CONDITIONS & ESCALATION PROCEDURE
-- BERHENTI dan eskalasi ke pengguna + Antigravity apabila: (1) model efektif OpenRouter BYOK USD 0 tidak dapat diverifikasi (**fail-closed**) atau checkpoint `BD-05` belum lulus untuk eksekusi produksi, (2) terjadi HTTP `429` pada OpenRouter, (3) ditemukan ketidakcocokan kontrak dengan `API-CONTRACT.md`, atau (4) task menyentuh implementasi produksi **Phase 3 / Vertical Slice 1** sementara `BD-03` (persetujuan dependensi/teknis) **atau `BD-04`** (kebijakan kewajiban 2FA per role) belum disetujui.
+- BERHENTI dan eskalasi ke pengguna + Antigravity apabila: (1) model efektif sesuai `ADR-001` (`kilo/openrouter/free` atau opsi OpenRouter BYOK USD 0) tidak dapat diverifikasi (**fail-closed**) atau checkpoint `BD-05` belum lulus untuk eksekusi produksi, (2) terjadi HTTP `429` atau provider unavailable, (3) ditemukan ketidakcocokan kontrak dengan `API-CONTRACT.md`, atau (4) task menyentuh implementasi produksi **Phase 3 / Vertical Slice 1** sementara `BD-03` (persetujuan dependensi/teknis) **atau `BD-04`** (kebijakan kewajiban 2FA per role) belum disetujui.
 - Berhenti setelah menyerahkan laporan; JANGAN melakukan `commit` atau `push`.
 ```
 
@@ -133,7 +136,8 @@ Melakukan audit kritis independen atas perubahan pada <Nama Fitur / PR / Commit 
 <Pilih yang berlaku: [1] Security & Authorization | [2] Database Migration & Data Integrity | [3] Offline Sync & Evidence Integrity | [4] AI Governance Firewall | [5] Critical Debugging>.
 
 # CONTEXT / SOURCE OF TRUTH
-- Acuan wajib: `docs/01-product/BUSINESS-RULES.md`, `docs/01-product/STATE-TRANSITIONS.md`, `docs/02-architecture/AUTHENTICATION-AUTHORIZATION.md`, `docs/02-architecture/DATABASE-DESIGN.md`, `docs/02-architecture/MOBILE-OFFLINE-SYNC.md`, `docs/02-architecture/VISUAL-INTELLIGENCE.md`, `docs/04-quality/SECURITY-AND-PRIVACY.md`, `docs/04-quality/DEFINITION-OF-DONE.md`, dan `AGENTS.md`.
+- Acuan wajib SSOT aktif: `docs/01-product/BUSINESS-RULES.md`, `docs/01-product/STATE-TRANSITIONS.md`, `docs/02-architecture/AUTHENTICATION-AUTHORIZATION.md`, `docs/02-architecture/DATABASE-DESIGN.md`, `docs/02-architecture/MOBILE-OFFLINE-SYNC.md`, `docs/02-architecture/VISUAL-INTELLIGENCE.md`, `docs/04-quality/SECURITY-AND-PRIVACY.md`, `docs/04-quality/DEFINITION-OF-DONE.md`, serta seluruh ADR terbit di `docs/07-decisions/` (baseline `main` HEAD `6961261`).
+- Catatan file `AGENTS.md`: root `AGENTS.md` dan `docs/04-quality/TEST-AUTOMATION-AND-REGRESSION-POLICY.md` **sudah tersedia (`2026-12-20`)** dan wajib dipatuhi (sementara `.agents/`, `.kilo/`, dan `.codex/config.toml` root masih `Pending`). Gunakan `aivis-web/AGENTS.md` **tambahan** untuk task yang mencakup `aivis-web/`.
 
 # SCOPE & DIREKTORI YANG DIIZINKAN
 - Mode **READ-ONLY AUDIT** terhadap diff / file terdampak pada `aivis-web/` dan/atau `aivis_mobile/`.
@@ -180,7 +184,7 @@ Bertindak sebagai Principal Product/Solution Architect, Prompt Engineer, dan Ind
 Melakukan independent review / menyusun prompt eksekusi terstruktur untuk <Tahap / Wave / Deliverable / Keputusan Gate BD-*/TD-*/DD-*> guna memastikan keselarasan penuh dengan Master Plan Revision 1.2 Final Candidate v2 dan dokumentasi SSOT `docs/`.
 
 # CONTEXT / SOURCE OF TRUTH
-- Acuan wajib: Master Plan Revision 1.2 Final Candidate v2, riwayat Git baseline `main` hingga HEAD `b6ed9b6` (`5fb22aa` -> `827c9cc` -> `6b77e58` -> `b6ed9b6`, sudah di `origin/main`), serta paket dokumen SSOT `docs/` terkini (termasuk `docs/07-decisions/ADR-INDEX.md`, `docs/99-project-control/OPEN-QUESTIONS.md`, dan `docs/05-agent-operations/`).
+- Acuan wajib: Master Plan Revision 1.2 Final Candidate v2, riwayat Git baseline `main` hingga HEAD **`6961261`** (`5fb22aa` -> `827c9cc` -> `6b77e58` -> `b6ed9b6` -> `6961261`, `origin/main` sudah diperbarui hingga `6961261`, bukti push `b6ed9b6..6961261 main -> main`), serta paket dokumen SSOT `docs/` terkini (termasuk `docs/07-decisions/ADR-INDEX.md`, `docs/07-decisions/ADR-001-kilo-gateway-free-router-policy.md`, `docs/99-project-control/OPEN-QUESTIONS.md`, dan `docs/05-agent-operations/`).
 - Catat status faktual seluruh gate & keputusan tanpa mengubah status secara sepihak: `BD-06` (`[Approved by User]`), `BD-01` (`[Approved with Conditions]`), `BD-02` (`[Pending Source Input]` / `[Pending Decision]`), `BD-03`, `BD-04`, `BD-05` (`[Pending Decision]`), serta `TD-01`..`TD-12` dan `DD-01`..`DD-07`.
 - Terapkan pemeriksaan gate berdasarkan **task dan phase applicability**: `BD-01` pada aksi Git/branch/worktree oleh agent; `BD-02` tidak memblokir seluruh aktivitas Phase 2; `BD-05` pada Agent Engineering Setup Wave 4 & aktivasi Kilo; `BD-03` dan `BD-04` sebagai gate masuk implementasi Phase 3 / Vertical Slice 1; dan `TD-*`/`DD-*` hanya pada task yang bergantung padanya.
 
@@ -193,7 +197,7 @@ Melakukan independent review / menyusun prompt eksekusi terstruktur untuk <Tahap
 # BATASAN & LARANGAN
 - Dilarang mengarang ID requirement (`FR`, `SR`, `NFR`, `BR`, `UC`), nilai enum resmi yang belum ada sumbernya, atau memaksa klaim verifikasi runtime yang belum dijalankan.
 - Dilarang menyetujui gate `[Pending Decision]` tanpa konfirmasi pengguna.
-- Dilarang mencampuradukkan AWS Kiro dengan Kilo Code, atau Kilo Gateway (`Auto Free`) dengan OpenRouter BYOK USD 0.
+- Dilarang mencampuradukkan AWS Kiro dengan Kilo Code, atau menyamakan `kilo/openrouter/free` (diizinkan `ADR-001`), `kilo-auto/free` (tidak disetujui), dan `openrouter/free` BYOK langsung (opsi tambahan).
 - Dilarang meminta penempelan API Key, isi `.env`, PII Client, atau Original Evidence nyata dalam prompt/percakapan.
 
 # ACCEPTANCE CRITERIA

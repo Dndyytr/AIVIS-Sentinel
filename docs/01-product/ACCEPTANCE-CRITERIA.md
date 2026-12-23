@@ -5,17 +5,19 @@
 > - Vertical Slice 1 adalah strategi implementasi yang diusulkan (`[Proposed]`), bukan requirement bisnis resmi.
 > - Identifier **`AC-VS1-01` sampai `AC-VS1-07`** di bawah ini merupakan **identifier referensi internal dokumentasi** untuk kriteria usulan Vertical Slice 1 — **bukan ID `FR`, `UC`, atau `BR` resmi**.
 > - Seluruh kriteria Vertical Slice 1 berstatus **`[Proposed]`** serta mematuhi `BR-111`..`BR-114` dan 11 invariant kanonis (`INV-01`..`INV-11`) tanpa bypass.
-> - Mekanisme teknis yang direferensikan (`Drift/SQLite`, `Idempotency-Key`, `/finalize`, `sync_receipts`, `evidence_upload_states`) tetap mengikuti status **`[Recommended] / [Pending Decision]`** pada `TD-07`..`TD-11` (`BD-03`).
+> - Mekanisme teknis yang direferensikan (`Drift/SQLite`, `Idempotency-Key`, `/finalize`, `sync_receipts`, `evidence_upload_states`): **`TD-10` ([ADR-007](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md)) dan `TD-11` ([ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md)) telah `Approved`** (`Implementation Not Authorized`, `Not Yet Verified`); **`TD-07`–`TD-09`** tetap **`Recommended / Pending Decision`** (`Approved for Forward Baseline`).
 
 ---
 
 ## 1. Proposed Acceptance Criteria — Vertical Slice 1 (`[Proposed]` — Phase 3)
 
 ### AC-VS1-01 — Commercial Readiness Enforcement (Positif & Negatif) `[Proposed]`
-- **Given** test fixture / seed data sah menyediakan Client, Inspection Request `Qualified`, Quotation `Accepted`, dan Commercial Readiness `Verified` *(UI penuh Request & Quotation tetap dijadwalkan pada Phase 6)*,
+- **Given** test fixture / seed data sah menyediakan Client, Inspection Request `Qualified`, Quotation `Accepted`, dan Commercial Readiness `Verified` *(UI penuh Request & Quotation tetap dijadwalkan pada Phase 6; metadata-only tanpa PO/DP/SPK wajib baku — `DP-01`/`DP-02`)*,
 - **When** Staff menjalankan pembuatan Inspection Project melalui validasi bisnis sesungguhnya (tanpa bypass flag, skip validation, maupun mock approval),
-- **Then** Project berhasil dibuat dan tercatat pada Audit Trail.
-- **Negative Case:** **Given** Quotation belum `Accepted` **atau** Commercial Readiness belum `Verified`, **When** Staff mencoba membuat Project, **Then** sistem menolak dengan error validasi bisnis (`422`) dan tidak membuat baris `projects`.
+- **Then** Project berhasil dibuat (`1:1` dengan `Quotation` — `DP-04`), status `Verified` terkait terkunci (`DP-06`), dan tercatat pada Audit Trail.
+- **Negative Case 1 — `INV-02` Enforcement:** **Given** Quotation belum `Accepted` **atau** Commercial Readiness berstatus `Pending Verification` (termasuk setelah attempt `Need Information` — `DP-05`), **When** Staff mencoba membuat Project, **Then** sistem menolak secara server-side *(kode HTTP final mengikuti kontrak API yang diratifikasi)* dan tidak membuat baris `projects`.
+- **Negative Case 2 — `1:1` Cardinality (`DP-04`):** **Given** sebuah Project sudah ada untuk suatu Quotation, **When** Staff mencoba membuat Project kedua untuk Quotation yang sama, **Then** sistem menolak secara server-side *(kode HTTP final mengikuti kontrak API yang diratifikasi)*, Project dan Quotation yang sudah ada tetap tidak berubah, dan tidak ada baris `projects` duplikat.
+- **Negative Case 3 — `SoD #2` (`DP-07b`):** **Given** aktor adalah pembuat awal Quotation **atau** pengguna mana pun yang pernah mengedit/merevisi Quotation yang sama tersebut, **When** aktor tersebut mencoba menjalankan Commercial Readiness Verification untuk Quotation yang sama, **Then** sistem menolak aksi verifikasi secara server-side *(kode HTTP final mengikuti kontrak API yang diratifikasi)* dan tidak membuat maupun mengubah hasil verifikasi sukses. *(Larangan ini hanya berlaku pada aksi verifikasi; tidak menyiratkan larangan bagi aktor tersebut untuk membuat Project setelah verifikasi sah diselesaikan oleh pengguna lain yang berwenang.)*
 
 ### AC-VS1-02 — Authorization & Client Data Isolation `[Proposed]`
 - **Given** terdapat dua organisasi Client berbeda (`Client A`, `Client B`) serta dua Field Inspector berbeda (`Inspector 1`, `Inspector 2`),
@@ -23,9 +25,9 @@
 - **Then** sistem menolak akses (`403`/`404`) sesuai RBAC Policy dan tenant scoping `client_id`.
 
 ### AC-VS1-03 — Enforcement `BR-111` Sebelum Submit Session `[Proposed]`
-- **Given** Field Inspector menjalankan Inspection Session (`In Progress`) dengan minimal 1 required Inspection Point tanpa Result dan tanpa exception status + alasan,
+- **Given** Field Inspector menjalankan Inspection Session (`In Progress`) dengan minimal 1 required Inspection Point tanpa valid `result_outcome` (atau `Normal`/`Finding` tanpa `result_value`, atau `Not Accessible`/`Not Applicable` tanpa `exception_status` + `exception_reason`),
 - **When** Inspector mencoba submit secara lokal di AIVIS Field atau mengirim langsung ke `POST /api/v1/sync/sessions`,
-- **Then** baik Mobile maupun Backend menolak submit dan mempertahankan status `In Progress`.
+- **Then** baik Mobile maupun Backend menolak submit (`422`) dan mempertahankan status `In Progress`. *(Wire `result_outcome`: Verbatim Title Case; vocabulary `exception_status` sudah diratifikasi pada `Stage A3 Group D` [`v1.31`]: `Pending Review`, `Accepted`, `Rejected`, `Resolved` — terpisah dari `result_outcome` & `exception_reason`, tanpa mengubah `result_outcome` otomatis; urutan transisi, guard, aktor per transisi, & terminal state tetap terbuka di `OQ-06`/`BD-02`, serta tipe fisik DB tetap terbuka di `BD-03`.)*
 
 ### AC-VS1-04 — Offline Persistence & Pemisahan Session Status vs. Sync Status `[Proposed]`
 - **Given** Field Inspector menyelesaikan seluruh required Inspection Points (`BR-111` terpenuhi) dan menangkap Original Evidence saat perangkat dalam mode pesawat,
@@ -41,11 +43,11 @@
   3. Mobile merekonsiliasi via `GET /api/v1/sync/sessions/{clientUuid}/status` atau melakukan retry selektif hanya untuk file yang belum `Synced` menggunakan `Idempotency-Key` yang sama;
   4. Backend menjamin retry idempoten tidak menciptakan duplikasi record atau file.
 
-### AC-VS1-06 — Backend Official Acknowledgment (`/finalize`) & Conflict Handling `[Proposed]`
-- **Given** metadata Session, seluruh Point Results, dan seluruh file Evidence manifest terverifikasi SHA-256 di Server State Authority,
-- **When** Mobile memanggil `POST /api/v1/sync/sessions/{clientUuid}/finalize`,
-- **Then** Backend memverifikasi kelengkapan penuh, menulis `sync_receipts` dan Audit Trail (`BR-114`), serta mengembalikan acknowledgment resmi `Synced` (`server_ack_at`); barulah Mobile memperbarui agregat `Synchronization Status` lokal menjadi `Synced` *(terpisah dari Business Status Session `Submitted`)*.
-- **Conflict Case:** **Given** Inspection Session memiliki Business Status `Submitted` dan di Backend sudah memiliki server aggregate `Synchronization Status = Synced` (tercatat pada `sync_receipts`) atau Work Order telah dibatalkan/dialihkan, **When** Mobile mengirim mutasi sinkronisasi biasa langsung, **Then** Backend menolak dengan HTTP `409 Conflict` tanpa menimpa data dan Mobile menandai `local_sync_status` menjadi `Conflict` tanpa mengubah Business Status `Submitted`.
+### AC-VS1-06 — Backend Official Acknowledgment (`/finalize`) & Hybrid Conflict Handling `[Proposed]` (`ADR-006`)
+- **Given** metadata Session (`201 Created` + `Location` saat baru; `200 OK` replay identik), seluruh Point Results, dan seluruh file Evidence manifest (JPEG/PNG `<= 25 MB` via signed `PUT` URL + unique staging) terverifikasi SHA-256 di Server State Authority,
+- **When** Mobile memanggil `POST /api/v1/sync/sessions/{clientUuid}/finalize` (tanpa body, `Idempotency-Key` UUID-v4),
+- **Then** Backend (MySQL `8.4` LTS InnoDB row-level lock `REPEATABLE READ` + bounded retry maks. `3`, cek storage di luar txn panjang, `UNIQUE sync_receipts.inspection_session_id` strict `1:1`) menulis `sync_receipts` & unified `audit_logs` secara atomik (`BR-114`), auto-membuat maks. `1` draft `preliminary_finding` per `result_outcome = Finding` (tanpa duplikat replay), serta mengembalikan `200 OK` dengan `sync_receipt_id`, `server_sync_status: "Synced"`, & `server_ack_at`. Gagal sebelum lengkap → `422 SESSION_FINALIZATION_NOT_READY` (non-terminal; retry key sama dievaluasi ulang).
+- **Conflict Case (`ADR-006` Option D):** Session server `Synced` dengan payload identik → successful reconciliation (`Resolved / Server Acknowledged` lokal, bukan `409`). Payload berbeda / WO batal / WO dialihkan → HTTP `409` (`meta.reconciliation_required: true`), retry otomatis berhenti, Original Evidence dikarantina lokal (non-destruktif), dan butuh rekonsiliasi manusia berizin.
 
 ### AC-VS1-07 — Staff Review di AIVIS Web `[Proposed]`
 - **Given** Inspection Session memiliki Business Status `Submitted` serta telah memperoleh server aggregate `Synchronization Status = Synced` (tercatat pada `sync_receipts`),
@@ -58,9 +60,9 @@
 
 | Fase / Modul | Kriteria Penerimaan Inti | Dasar Aturan |
 | :--- | :--- | :--- |
-| **Phase 4 — Finding, AI Screening & Technical Review (`BP-05`)** | (1) AI hanya menulis hasil terstruktur ke rancangan `ai_preliminary_analyses` (dan opsional anotasi contoh `author_type = "ai_advisory"` — `[Proposed Example — Not Official Enum]`); nol mutasi ke `findings` terkonfirmasi atau `severity` resmi; (2) Original Evidence tidak berubah saat Annotation ditambahkan; (3) hanya Technical Reviewer yang dapat mengonfirmasi Finding & menetapkan severity resmi; (4) koreksi pasca-submit hanya lewat authorized revision yang menyimpan riwayat (rancangan `result_revisions`). | `BR-112`, `INV-06`, Pagar AI & Evidence |
+| **Phase 4 — Finding, AI Screening & Technical Review (`BP-05`)** | (1) `Privacy Gate` bersifat fail-closed: percobaan mengirim Original Evidence klien atau data rahasia industri kepada provider/model AI mana pun diblokir (nol panggilan provider) sesuai `ADR-001`; untuk dataset/fixture uji terisolasi yang diizinkan, AI hanya menulis hasil terstruktur ke domain evaluasi AI terisolasi (rancangan `ai_preliminary_analyses` dengan `test_fixture_id`/`test_input_sha256` serta anotasi uji terpisah `[Proposed]`, tanpa `evidence_id` klien dan tanpa overlay di atas Original Evidence klien), dengan nol mutasi ke `findings` terkonfirmasi atau `severity` resmi; (2) Original Evidence klien tidak berubah saat Annotation manual (Inspector/Reviewer) ditambahkan; (3) hanya Technical Reviewer yang dapat mengonfirmasi Finding & menetapkan severity resmi; (4) koreksi pasca-submit hanya lewat authorized revision yang menyimpan riwayat (rancangan `result_revisions`). | `BR-112`, `INV-06`, Pagar AI & Evidence, `ADR-001` |
 | **Phase 5 — Inspection Report & Client Portal (`BP-06`)** | (1) Maksimal 1 main final report per Project; (2) setiap revisi membuat Report Version baru tanpa menimpa versi sebelumnya; (3) Client Portal hanya menampilkan report terkirim milik `client_id` terkait. | `INV-07`, `INV-08` |
-| **Phase 6 — Commercial Penuh, Billing & Reinspection (`BP-01`, `BP-02`, `BP-07`)** | (1) UI penuh Inspection Request (`Qualified` ≠ Project) & Quotation (`Accepted` + `Commercial Readiness Verified`); (2) Invoice deposit/milestone/final dapat diterbitkan tanpa menunggu final report selesai; (3) `Reinspection Request` yang disetujui membuat Work Order & Inspection Session baru sambil menjaga `Original Finding` tetap utuh. | `INV-01`, `INV-02`, `INV-05`, `INV-06`, `INV-09` |
+| **Phase 6 — Commercial Penuh, Billing & Reinspection (`BP-01`, `BP-02`, `BP-07`)** | (1) UI penuh Inspection Request (`Qualified` ≠ Project) & Quotation (`Accepted` + `Commercial Readiness Verified`, selaras `DP-01`–`DP-09` & `ADR-003 §4.1`, metadata-only tanpa upload PDF kecuali kebijakan terpisah disetujui); (2) Invoice deposit/milestone/final dapat diterbitkan tanpa menunggu final report selesai; (3) `Reinspection Request` yang disetujui membuat Work Order & Inspection Session baru sambil menjaga `Original Finding` tetap utuh. | `INV-01`, `INV-02`, `INV-05`, `INV-06`, `INV-09` |
 | **Phase 7 — Notification & Audit Trail (`BR-113`, `BR-114`)** | (1) Notification hanya informasional dan tidak mengubah keputusan/status bisnis formal; (2) percobaan `UPDATE`/`DELETE` pada `audit_logs` ditolak di level API, Model/Service, dan privilege DB runtime user, sementara pembacaan berwenang berhasil. | `BR-113`, `BR-114`, `INV-10`, `INV-11` |
 
 *Kriteria penerimaan granuler per Use Case dan FR resmi akan dilengkapi setelah katalog tertulis dipasok pada gate `BD-02`.*

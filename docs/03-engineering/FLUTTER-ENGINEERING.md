@@ -50,7 +50,7 @@ aivis_mobile/lib/
 3. **Penanganan Timeout & Kegagalan Jaringan:**
    - Kegagalan sync/timeout **tidak pernah** mengubah `business_status` kembali menjadi `In Progress`.
    - Saat menerima `timeout` atau `503` pada upload Evidence, Mobile tidak menyimpulkan status Server; saat online kembali, panggil `GET /api/v1/sync/sessions/{clientUuid}/status` atau retry dengan `Idempotency-Key` yang sama.
-4. **Kepatuhan Kontrak API:** Seluruh DTO JSON dan error mapping wajib sinkron 100% dengan [API-CONTRACT.md](../02-architecture/API-CONTRACT.md). Kilo Code tidak mengubah `aivis-web/` secara sepihak.
+4. **Kepatuhan Kontrak API & Kebijakan `ADR-006`/`ADR-007`/`ADR-008` (`Implementation Not Authorized`):** Seluruh DTO JSON, signed `PUT` upload (`15` menit, tanpa body, JPEG/PNG `<= 25 MB`), retry backoff (`2s` → `5m`, maks. `10` attempt/siklus, `429 Retry-After`, `409` stop), `SESSION_FINALIZATION_NOT_READY` retry key sama, PAT `90` hari / maks. `3` perangkat, Local Conflict Quarantine (`Resolved / Server Acknowledged` lokal saja), serta `result_outcome` Verbatim Title Case wajib sinkron 100% dengan [API-CONTRACT.md](../02-architecture/API-CONTRACT.md). Mobile annotation **deferred pasca-VS1** (`ADR-007`). Kilo Code tidak mengubah `aivis-web/` secara sepihak.
 
 ---
 

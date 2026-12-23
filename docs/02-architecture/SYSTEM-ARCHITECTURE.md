@@ -19,33 +19,35 @@ flowchart LR
         WebLayer["Web / Inertia Layer<br/>(Fortify Auth + Enforcement 2FA sesuai BD-04)"]
         ApiLayer["REST API /api/v1<br/>(Sanctum PAT + Idempotency)"]
         DomainLayer["Domain Layer<br/>(BP-01 s.d. BP-07 + Audit Service)"]
-        QueueWorker["Queue Workers<br/>(AI Screening, PDF Report, Notification)"]
+        QueueWorker["Queue Workers<br/>(PDF Report, Notification, Isolated AI Test Eval)"]
+        PrivacyGate["Privacy Gate (Fail-Closed)<br/>(Blokir Evidence Klien; Hanya Data Uji Terizinkan)"]
         AiAdapter["VisualScreeningService [Proposed]<br/>(Rancangan Adapter laravel/ai v1.6.0 — Advisory Only)"]
     end
 
-    subgraph Persistence["Server State Authority & Penyimpanan Privat [Proposed / Pending TD-01, TD-10]"]
-        RDBMS[("Primary RDBMS<br/>(Pending Decision TD-01; Default Rekomendasi: PostgreSQL)")]
-        FileVault[("Private Evidence & Report Vault<br/>(Pending Decision TD-10: Local Dev / S3 Prod)")]
+    subgraph Persistence["Server State Authority & Penyimpanan Privat (ADR-009 / ADR-007 Approved — Not Implemented)"]
+        RDBMS[("Primary RDBMS<br/>(TD-01 / ADR-009 Approved: MySQL 8.4 LTS InnoDB; lokal/CI Not Yet Verified)")]
+        FileVault[("Private Evidence & Report Vault<br/>(TD-10 / ADR-007 Approved: Local Dev / S3 Prod — Dilarang ke AI)")]
         AuditStore[("Protected Audit Trail<br/>(Defense-in-Depth BR-114 [Proposed])")]
     end
 
     subgraph External["Integrasi Eksternal (Tertunda / Terisolasi)"]
-        VisionAI["AI Vision Provider<br/>(Pending Decision DD-01/DD-02 + Privacy Gate)"]
+        VisionAI["Candidate AI Vision Provider<br/>(Pending Decision DD-01/DD-02 — Internal Eval Only)"]
         NotifSvc["Notification Delivery Channels<br/>(Pending Decision DD-05; Informational BR-113)"]
     end
 
     StaffWeb --> WebLayer
     ClientWeb --> WebLayer
-    FieldApp <-->|"HTTPS JSON + Multipart Evidence Upload + /finalize [Proposed TD-11]"| ApiLayer
+    FieldApp <-->|"HTTPS JSON + Signed PUT Upload (no-body /upload) + /finalize (ADR-006/ADR-007 Approved)"| ApiLayer
     WebLayer --> DomainLayer
     ApiLayer --> DomainLayer
     DomainLayer --> RDBMS
     DomainLayer --> AuditStore
     DomainLayer --> FileVault
     DomainLayer --> QueueWorker
-    QueueWorker --> AiAdapter
+    QueueWorker -->|"Hanya Data Uji Terisolasi"| PrivacyGate
+    PrivacyGate -->|"Lolos Gate (Nol Evidence Klien)"| AiAdapter
     AiAdapter --> VisionAI
-    QueueWorker --> FileVault
+    QueueWorker -->|"PDF Report Storage Only"| FileVault
     QueueWorker --> NotifSvc
 ```
 
@@ -99,11 +101,11 @@ aivis-web/app/
 
 ## 4. Pemisahan Dua Otoritas Data & Integrasi Asinkron
 
-1. **Dual-Authority Offline Architecture (`TD-07`..`TD-12` — `[Recommended]` / `[Pending Decision]`):**
-   - **AIVIS Field (Local State Authority — `[Recommended]` / `[Pending Decision]`):** Drift/SQLite + app-private filesystem vault + `flutter_secure_storage` + `GetStorage` (preferensi ringan non-sensitif saja) mengelola state inspeksi lokal, status upload lokal, outbox, dan percobaan kirim. *(Belum terpasang di `aivis_mobile/pubspec.yaml`.)*
-   - **AIVIS Web (Server State Authority — `[Recommended]` / `[Pending Decision]`):** Database Backend mengelola penerimaan final, validasi bisnis (`BR-111`/`BR-112`), verifikasi SHA-256, dan menerbitkan acknowledgment resmi `Synced` pada `/finalize`.
+1. **Dual-Authority Offline Architecture (`TD-07`–`TD-09` `Recommended / Pending Decision`; `TD-10`–`TD-11` `Approved`; `TD-12` `Confirmed for Forward Baseline` / `Approved` `ADR-005`/`ADR-006`; `Implementation Not Authorized`):**
+   - **AIVIS Field (Local State Authority — `TD-07`–`TD-09` `Recommended / Pending Decision`, `Approved for Forward Baseline`; `TD-10` `Approved` `ADR-007`):** Drift/SQLite (`TD-07`) + app-private filesystem vault (`TD-10`) + `flutter_secure_storage` (`TD-08`) + `GetStorage` khusus preferensi ringan non-sensitif (`TD-09`) mengelola state inspeksi lokal, status upload lokal, outbox, dan percobaan kirim. *(Belum terpasang di `aivis_mobile/pubspec.yaml`.)*
+   - **AIVIS Web (Server State Authority — `TD-01` `ADR-009` superseding `ADR-002`, `TD-11` `ADR-006`, `TD-12` `ADR-005`/`ADR-006` `Approved`; `Not Yet Verified`):** Database Backend (**MySQL `8.4` LTS InnoDB** canonical target) mengelola penerimaan final, validasi bisnis (`BR-111`/`BR-112`), verifikasi SHA-256 & atomic promotion, dan menerbitkan acknowledgment resmi `Synced` pada `/finalize`.
 2. **Pemrosesan Asinkron (Queue Workers — `[Proposed]`):**
-   - **Visual Intelligence:** Dijalankan asinkron setelah Evidence berstatus `Synced` agar kegagalan/latensi AI tidak pernah memblokir sinkronisasi lapangan.
+   - **Visual Intelligence (`[Proposed]` — Domain Evaluasi AI Terisolasi):** Status upload `Synced` pada Evidence klien **hanya menandakan keberhasilan sinkronisasi**, **bukan** pemicu atau izin memulai analisis AI. Sesuai [ADR-001](../07-decisions/ADR-001-kilo-gateway-free-router-policy.md) dan [VISUAL-INTELLIGENCE.md](./VISUAL-INTELLIGENCE.md), Original Evidence klien dan data rahasia industri **tidak pernah diambil dari Private Vault untuk dikirim ke provider/model AI mana pun**; eksekusi asinkron `VisualScreeningService` hanya berlaku pada dataset/fixture uji terisolasi yang lolos `Privacy Gate` fail-closed.
    - **Report PDF Generation (`DD-04` `[Pending Decision]`):** Diproses asinkron ke private vault untuk setiap Report Version baru (`INV-08`).
    - **Notifications (`BR-113` `[Confirmed]` vs. `DD-05` `[Pending Decision]`):** Kewajiban bahwa Notification bersifat **informasional murni (`BR-113`)** telah terkonfirmasi, sedangkan **pilihan channel teknis pengiriman** (mis. in-app, email, push notification FCM/APNs, atau kombinasinya) **masih dievaluasi** pada `DD-05` dan tidak dikunci pada tahap ini.
 
