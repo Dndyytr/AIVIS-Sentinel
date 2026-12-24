@@ -1,250 +1,177 @@
 # Evidence Storage Architecture — AIVIS Sentinel
 
-> **Revision:** `RECONCILIATION v2.2.1` — metadata-only correction following application of the v2.2 content to the repository on `2026-12-22`. Technical content is unchanged from v2.2.
-
-> **Status Dokumen:** `RECONCILED — APPLIED TO REPOSITORY (2026-12-22)`
+> **Revision:** `v3.0 — ADR-010 RECONCILIATION (Applied — Documentation Slice 0)` (`2026-12-24`)
 >
-> **Keputusan Otoritatif:** `ADR-007` (`TD-10`, approved 2026-12-21), dengan batas domain dari `ADR-001`, state model dari `ADR-005`, sinkronisasi/finalisasi dari `ADR-006`, dan acuan database backend kanonis dari `ADR-009` (MySQL `8.4` LTS / InnoDB; menggantikan `ADR-002`).
+> **Status — Four Independent Dimensions:**
+> - **User Decision:** **`Ratified` (`ES-001`–`ES-039`, `2026-12-23`)**
+> - **SSOT Application:** **`Applied — Documentation Slice 0`** *(previously `Proposed`; applied `2026-12-24` via Patch Revisi 02 `v1.40`)*
+> - **Implementation Authorization:** **`NOT AUTHORIZED`**
+> - **Runtime Verification:** **`NOT VERIFIED`**
+> - **`BD-03`:** **`PARTIAL — not closed`**
 >
-> **Implementation Authorization:** `NOT AUTHORIZED`
-> **Verification Status:** `NOT YET VERIFIED`
-> **BD-03:** `PARTIAL — not closed`
->
-> Dokumen ini merupakan hasil rekonsiliasi dokumentasi yang telah diterapkan pada `docs/02-architecture/EVIDENCE-STORAGE.md` pada `2026-12-22`. Pembaruan ini tidak menyatakan bahwa storage, endpoint, migration, signed URL, atau kontrol keamanan telah diimplementasikan; implementasi tetap memerlukan otorisasi terpisah dan verifikasi.
+> **Authoritative Decision:** [ADR-010](../07-decisions/ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md) *(partially supersedes conflicting S3/signed-URL provisions of historical [ADR-007](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md) for the coursework scope)*, aligned with `ADR-001` (AI Privacy Firewall), `ADR-003` (`DP-02` metadata-only Commercial Readiness), `ADR-004` (deactivation/FK), `ADR-005` (transient `Syncing`), `ADR-006` (Inspection `/finalize` & `sync_receipts`), `ADR-008` (PAT/envelopes), and `ADR-009` (MySQL `8.4` LTS / InnoDB).
 
 ---
 
-## 1. Invariant & Prinsip Utama `[Approved]`
+## 1. Core Invariants (`ES-001`–`ES-020`)
 
-1. **Original Evidence immutable sejak pengambilan.** File asli yang ditangkap di perangkat lapangan harus dipertahankan tanpa perubahan in-place. Salinan kanonis yang diterima Backend juga bersifat immutable (*write-once*). Pemeriksaan, preview, pan/zoom, anotasi, kompresi tampilan, thumbnail, atau proses lain tidak boleh menimpa atau mengubah binary Original Evidence.
-2. **Integritas berbasis SHA-256.** SHA-256 dihitung dari byte file yang sebenarnya. Backend memverifikasi checksum terhadap nilai `sha256_checksum` pada manifest sebelum Evidence dinyatakan valid. Placeholder checksum, checksum dari file turunan, atau checksum yang tidak berasal dari binary persis yang diunggah tidak sah untuk verifikasi.
-3. **Penyimpanan privat dan akses terotorisasi.** Original Evidence tidak ditempatkan pada public disk/bucket atau jalur yang dapat diakses langsung tanpa otorisasi. Setiap akses baca harus melalui pemeriksaan autentikasi, Policy, dan tenant/client scope sebelum URL baca sementara diterbitkan.
-4. **Annotation adalah objek terpisah.** Markup visual (misalnya bounding box, pin, callout, dan catatan) disimpan sebagai objek terpisah. Annotation tidak pernah mengubah binary Original Evidence.
-5. **AI Privacy Firewall — tanpa pengecualian.** Original Evidence klien, data rahasia industri, dan seluruh turunannya (termasuk thumbnail, preview, compression, redaction, crop, transformed image, hasil pemrosesan lain, atau salinan yang dapat merepresentasikan/ditelusuri kembali ke Evidence klien) dilarang dikirim kepada provider/model AI mana pun, gratis maupun berbayar, untuk eksperimen, debugging, evaluasi, atau inferensi produksi. Persetujuan pengguna maupun penilaian privasi tidak memberikan pengecualian; Evidence klien/turunannya tidak boleh direklasifikasi sebagai data internal non-sensitif. Jalur historis `UC-23`, `UC-24`, dan `UC-27` yang mengirim Original Evidence klien ke AI atau menautkan hasil AI ke `evidence_id` klien berstatus `Not Applicable` / Dilarang. Evaluasi AI hanya memakai data sintetis, data publik sesuai terms, atau dataset non-sensitif yang disetujui secara eksplisit dan terisolasi tanpa relasi ke `evidence_id` klien. AI tetap advisory-only: tidak mengonfirmasi `Finding`, tidak menetapkan/mengubah severity resmi, tidak menyatakan asset fitness, dan tidak memengaruhi `Finding` produksi.
-6. **Drone opsional.** Akuisisi menggunakan drone bukan kapabilitas wajib. Contoh `source_type` seperti `mobile_camera`, `drone`, atau `upload` tetap contoh ilustratif, bukan enum resmi.
-
-## 2. Batas Domain dan Otoritas Penyimpanan
-
-### 2.1 AIVIS Field — Local Evidence Vault
-
-- Binary Original Evidence disimpan pada direktori privat aplikasi di perangkat (application support/private storage), bukan pada public/shared storage.
-- Nama file lokal dapat menggunakan `{evidence_client_uuid}.{ext}`. Jika pola direktori bertingkat dipakai (`evidence/{project_id}/{session_client_uuid}/{evidence_client_uuid}.{ext}`), pola tersebut hanya tata letak object/path dan bukan mekanisme otorisasi.
-- `evidence_client_uuid` pada alur/manifest dan `client_uuid` pada entitas `evidence` harus merujuk identitas Evidence yang sama apabila itulah pemetaan pada kontrak API/Data Dictionary aktif. Jangan membuat UUID Evidence kedua; nama field kanonis tetap harus mengikuti SSOT aktif.
-- File binary tidak disisipkan sebagai base64 ke JSON maupun SQLite/Drift. Database lokal hanya menyimpan metadata, identitas, checksum, dan referensi/path file lokal yang diperlukan.
-- Aplikasi menghitung `sha256_checksum`, `byte_size`, `mime_type`, dan `captured_at` dari file asli saat pengambilan/impor.
-- Status sinkronisasi lokal mengikuti definisi `MOBILE-OFFLINE-SYNC.md`: `Local Only` ketika data masih tersimpan lokal dan belum masuk antrean outbox; `Pending` setelah data siap dikirim dan telah masuk `local_sync_outbox_jobs`; `Syncing` merupakan aktivitas pengiriman lokal. Jangan menetapkan `Pending` otomatis hanya karena file baru diambil. Skema fisik/local implementation tetap belum dinyatakan selesai.
-- File lokal tetap dipertahankan secara non-destruktif ketika sinkronisasi gagal atau terjadi konflik. Penghapusan akibat konflik tidak boleh dilakukan otomatis.
-
-### 2.2 AIVIS Web — Server Private Evidence Vault
-
-| Lingkungan | Arah penyimpanan | Batas akses |
-|---|---|---|
-| Local development | Laravel private `local` disk (`storage/app/private`; keberadaan konfigurasi disk dan ignore rules ditandai `[Verified]` pada salinan sumber yang ditinjau) | Tidak diekspos melalui public symlink. Akses baca hanya melalui controller/Policy yang memeriksa hak akses dan tenant scope. Path contoh: `evidence/{project_id}/{session_client_uuid}/{evidence_client_uuid}.{ext}`; path deterministik bukan pengganti authorization. |
-| Staging / production | Private S3-compatible object storage. Template disk `s3` pada `filesystems.php` ditandai `[Verified]` pada salinan sumber; AWS S3, Cloudflare R2, dan MinIO hanya contoh kandidat | Bucket/object tidak public. Akses Staff/Client Portal hanya sesuai Policy dan tenant scope; operasi baca/tulis menggunakan signed URL terbatas pada objek dan operasi yang dimaksud. Provider/hosting produksi tetap terbuka pada `DD-07`. |
-
-- Original Evidence kanonis menggunakan object key privat yang unik dan terkait dengan `evidence_client_uuid`.
-- Backend tidak menimpa objek kanonis yang sudah lolos verifikasi.
-- Penetapan provider S3-compatible, konfigurasi deployment final, credential, bucket, dan kontrol operasional produksi tetap bergantung pada `DD-07`; dokumen ini tidak memilih provider produksi.
-- Binary Original Evidence dan metadata akuisisi immutable. Status upload yang berubah ditempatkan pada sumber status terpisah, bukan dengan mengubah metadata asli di tabel `evidence`.
-
-### 2.3 Signed URL Access Policy `[Approved — ADR-007]`
-
-| Operasi | Masa berlaku maksimum | Ketentuan |
-|---|---:|---|
-| Signed `GET` | `5 menit` | Hanya untuk membaca objek Evidence yang telah lolos autentikasi, Policy, dan tenant/client scope. URL dibatasi pada objek terkait. |
-| Signed `PUT` | `15 menit` | Hanya untuk mengunggah binary ke unique private staging object untuk attempt terkait. URL tidak berlaku sebagai bukti bahwa file telah diverifikasi atau berstatus `Synced`. |
-
-- Signed URL diperlakukan sebagai kapabilitas akses sementara yang sensitif: jangan menulis URL utuh ke application log, audit log, analytics, atau pesan error, dan jangan meneruskannya ke provider/model AI mana pun.
-- Endpoint penerbitan URL harus memeriksa identitas pengguna/perangkat, kepemilikan Session/Work Order, tenant `client_id`, dan status Evidence sebelum menerbitkan URL.
-- URL dibatasi pada objek dan operasi yang dimaksud. URL yang kedaluwarsa harus diganti melalui alur otorisasi yang sama; keberadaan URL lama tidak boleh memperpanjang akses.
-
-## 3. Kebijakan File Original Evidence VS1 `[Approved — ADR-007]`
-
-| Properti | Ketentuan VS1 |
-|---|---|
-| Ukuran maksimum | `25 MB` per file |
-| Format yang diizinkan | JPEG (`.jpg`, `.jpeg`, `image/jpeg`) dan PNG (`.png`, `image/png`) saja |
-| Format yang tidak diizinkan | WebP (`image/webp`) dan format lain di luar JPEG/PNG |
-| Validasi | Pemeriksaan ekstensi, MIME, magic bytes/file signature, ukuran, dan SHA-256 dari binary aktual |
-| Checksum | `sha256_checksum` 64 karakter hex lowercase pada manifest; nilai wajib berasal dari binary yang tepat |
-| PDF | Bukan bagian dari Original Evidence upload policy VS1; dokumen PDF pendukung memerlukan kebijakan terpisah |
-
-**Catatan penting:**
-- `image/webp` tidak termasuk whitelist VS1.
-- Header `X-Content-SHA256` dan alur multipart langsung pada endpoint `POST /api/v1/evidence/{clientUuid}/upload` adalah desain lama dan tidak digunakan dalam kontrak upload yang disetujui.
-- Format PDF komersial/pendukung tidak boleh diselipkan ke pipeline Original Evidence. Untuk Commercial Readiness VS1, `DP-02` menetapkan metadata dan referensi saja; upload dokumen komersial/PDF ditunda sampai kebijakan terpisah disetujui.
-
-## 4. Pipeline Upload, Verifikasi, dan Promosi
-
-### 4.1 Pengambilan dan Manifest di AIVIS Field
-
-1. Kamera atau impor media menyimpan binary asli ke Local Evidence Vault.
-2. AIVIS Field membuat identitas Evidence yang dipakai konsisten oleh manifest dan entitas Evidence, lalu menghitung checksum serta metadata akuisisi dari binary aktual.
-3. Metadata Evidence disertakan dalam manifest sinkronisasi Session. Binary tidak dikirim sebagai base64 di payload JSON.
-4. AIVIS Field mencatat status lokal secara terpisah dari Business Status Inspection Session dan mengikuti semantik `Local Only` / `Pending` / `Syncing` pada `MOBILE-OFFLINE-SYNC.md`.
-
-### 4.2 Penerimaan Manifest oleh Backend
-
-- Mobile mengirim metadata Session, Point Results, serta daftar Evidence melalui kontrak sinkronisasi yang berlaku (`POST /api/v1/sync/sessions`).
-- Backend memvalidasi struktur manifest, relasi Session/Work Order, identitas Evidence, dan aturan bisnis terkait.
-- Penerimaan manifest bukan bukti bahwa binary telah diunggah atau diverifikasi. Status Session bisnis `Submitted` tetap terpisah dari status sinkronisasi.
-
-### 4.3 Otorisasi Upload Binary
-
-Endpoint: `POST /api/v1/evidence/{clientUuid}/upload`
-
-- Request tidak memiliki body file. Request menggunakan autentikasi Bearer dan `Idempotency-Key` sesuai kebijakan idempotency `ADR-006`; retry untuk operasi/manifest yang sama harus mempertahankan key dan fingerprint yang sama. Jangan mengasumsikan format UUID-v4 untuk endpoint ini kecuali diwajibkan secara eksplisit oleh kontrak endpoint; persyaratan UUID-v4 yang dinyatakan khusus untuk `/finalize` tidak boleh diperluas tanpa dasar.
-- Backend mengambil metadata Evidence dari manifest yang sudah diterima, termasuk UUID, MIME, ukuran, `sha256_checksum`, dan relasi Session/Work Order.
-- Pengulangan permintaan untuk identitas Evidence dan manifest yang sama harus idempoten: tidak membuat Evidence atau objek kanonis duplikat. Jika Evidence sudah `Synced`, Backend tidak menerbitkan URL upload baru.
-- Jika masih memenuhi syarat upload, Backend mengembalikan `200 OK` dengan signed `PUT` URL berumur `15 menit` menuju **unique private staging object** untuk attempt tersebut.
-- `POST` ini hanya mengotorisasi/memulai proses upload; responsnya bukan konfirmasi penerimaan binary, bukan verifikasi checksum, dan bukan status `Synced`.
-
-### 4.4 Transfer Binary ke Private Staging
-
-1. Mobile mengirim binary aktual menggunakan HTTP `PUT` ke signed URL yang diterbitkan Backend.
-2. Objek masuk ke private staging yang unik untuk attempt tersebut, bukan langsung ke lokasi kanonis Original Evidence.
-3. Keberhasilan HTTP `PUT` hanya menunjukkan transfer ke staging berhasil pada lapisan transport; status final tetap menunggu verifikasi Backend.
-4. Staging object tidak dapat diakses publik dan tidak menjadi objek Evidence kanonis sebelum lolos proses verifikasi.
-
-### 4.5 Final Verification, Atomic Promotion, dan First-Valid-Write-Wins
-
-**Final verification seluruh Original Evidence merupakan bagian dari `POST /api/v1/sync/sessions/{clientUuid}/finalize` (`ADR-006`/`ADR-007`), bukan endpoint konfirmasi upload terpisah.** Otorisasi upload dan keberhasilan HTTP `PUT` hanya menempatkan binary pada private staging; keduanya tidak menjadikan Evidence `Synced`.
-
-Pada tahap finalisasi, Backend memverifikasi setiap objek staging yang dirujuk manifest:
-
-- objek staging benar-benar tersedia dan dapat dibaca;
-- ukuran aktual tidak melebihi `25 MB`;
-- ekstensi dan MIME sesuai whitelist JPEG/PNG;
-- magic bytes/file signature sesuai dengan format yang dinyatakan;
-- SHA-256 yang dihitung dari binary staging sama dengan `sha256_checksum` pada manifest; dan
-- Evidence belum memiliki hasil `Synced` yang efektif.
-
-Hanya setelah validasi storage berhasil, Backend melakukan **atomic promotion** dari unique private staging object ke lokasi Original Evidence kanonis dengan prinsip **first-valid-write-wins**. Promosi harus dilindungi oleh mekanisme locking/concurrency control sehingga upload paralel untuk `client_uuid` yang sama tidak menimpa objek kanonis atau menghasilkan duplikat.
-
-> **Batas klaim atomicity:** `atomic promotion` di sini merujuk pada perlindungan promosi objek Evidence kanonis (*first-valid-write-wins*). Ini tidak otomatis berarti promosi beberapa objek storage dan commit database merupakan satu transaksi atomik lintas sistem. Mekanisme recovery untuk partial promotion, race, atau kegagalan transaksi database tetap harus ditetapkan dan diuji pada desain implementasi yang mengikuti `ADR-006` dan `ADR-009`.
-
-- Upload ulang dengan hash identik diperlakukan idempoten dan tidak membuat objek kanonis/record Evidence duplikat.
-- Upload dengan hash berbeda untuk identitas Evidence yang sama ditolak sebagai kegagalan integritas; objek kanonis yang sudah diterima tidak ditimpa.
-- Proses promosi/verifikasi tidak boleh mengubah isi binary asli.
-- Pemeriksaan dan operasi storage dilakukan di luar transaksi database yang panjang. Setelah seluruh objek, manifest, dan Point Results lolos, Backend menjalankan transaksi database singkat serta aturan locking/finalization `ADR-006` yang diselaraskan dengan database kanonis `ADR-009` (MySQL `8.4` LTS / InnoDB) untuk menghasilkan satu official `sync_receipt`.
-- Jika validasi satu atau lebih Evidence gagal, Evidence terkait menjadi `Failed` dan masuk private quarantine; finalisasi tidak menghasilkan `sync_receipt`.
-
-**Kontrak `/finalize` yang harus dipertahankan:** `POST /api/v1/sync/sessions/{clientUuid}/finalize` tanpa request body, menggunakan Bearer PAT, dan mewajibkan `Idempotency-Key` UUID-v4. `422 SESSION_FINALIZATION_NOT_READY` bersifat non-terminal; retry menggunakan key yang sama dan Backend mengevaluasi ulang kondisi terbaru. Replay atas finalisasi yang telah sukses harus mengembalikan acknowledgment/receipt yang sama, bukan membuat `sync_receipts` kedua. Mekanisme locking, recheck, transaksi singkat, dan bounded retry mengikuti `ADR-006` sebagaimana diselaraskan dengan `ADR-009` (MySQL `8.4` LTS / InnoDB).
-
-### 4.6 Kegagalan Verifikasi dan Pembersihan
-
-| Kondisi | Penanganan |
-|---|---|
-| Ekstensi/MIME/magic bytes/ukuran tidak valid | Verifikasi gagal; status per-file menjadi `Failed`; attempt dicatat; objek masuk private quarantine. |
-| SHA-256 tidak cocok dengan manifest | Verifikasi gagal; status per-file menjadi `Failed`; attempt dicatat; objek masuk private quarantine. |
-| Signed PUT URL kedaluwarsa | URL lama tidak dapat dipakai kembali. Otorisasi URL baru harus mengikuti kontrak `API-CONTRACT.md` dan idempotency `ADR-006`; dokumen ini tidak menetapkan pembuatan key baru atau mekanisme renewal tersendiri. |
-| Staging object orphan setelah URL kedaluwarsa | Dibersihkan setelah `24 jam` pasca URL expired. |
-| Binary gagal verifikasi | Private quarantine dengan batas maksimum `7 hari`. |
-
-- Riwayat attempt yang diterima Backend dicatat pada `evidence_upload_attempts`.
-- Tidak ada endpoint konfirmasi upload tambahan dalam VS1. Finalisasi Session (`POST /api/v1/sync/sessions/{clientUuid}/finalize`) menjadi jalur verifikasi kelengkapan seluruh manifest dan official acknowledgment.
-- Retensi/arsip jangka panjang metadata Evidence, audit, dan metadata kegagalan di luar batas operasional yang ditetapkan ADR-007 tetap tunduk pada `DD-06`; dokumen ini tidak menetapkan kebijakan retensi baru.
-- `atomic promotion` adalah persyaratan integritas untuk promosi objek kanonis per Evidence; istilah tersebut **tidak** menyatakan bahwa object storage dan transaksi database MySQL membentuk satu distributed transaction. Pemulihan bila terjadi partial promotion, race, atau kegagalan transaksi database harus ditetapkan dan diuji pada rancangan implementasi tanpa mengurangi prinsip first-valid-write-wins.
-
-## 5. Pemisahan Evidence, Upload State, dan Session Acknowledgment
-
-| Entitas / status | Tanggung jawab dan aturan |
-|---|---|
-| `evidence` | Menyimpan identitas file, relasi domain, metadata akuisisi, private storage reference, dan `sha256_checksum`. Binary serta metadata asli tidak digunakan untuk menyimpan state upload yang berubah. |
-| `evidence_upload_states` | Server SSOT tunggal untuk status penerimaan per-file. Status persisten: `Pending`, `Synced`, `Failed`, `Conflict`. `Syncing` bersifat transien di Backend sesuai `ADR-005`, bukan status persisten. `Local Only` hanya berlaku di Mobile. |
-| `evidence_upload_attempts` | Riwayat percobaan upload yang benar-benar diterima Backend. Rincian schema fisik mengikuti keputusan teknis dan belum dianggap sudah dimigrasikan. |
-| `sync_receipts` | Satu-satunya official Backend acknowledgment agregat Session dari `/finalize`; strict `1:1` terhadap Inspection Session sesuai `ADR-006`. |
-| Mobile local sync state | Otoritas lokal AIVIS Field. Mobile tidak boleh menafsirkan URL terbit, HTTP PUT sukses, timeout, atau HTTP 5xx sebagai official `Synced`. |
-
-**Aturan acknowledgment:**
-
-- `POST /api/v1/evidence/{clientUuid}/upload` hanya menerbitkan signed `PUT` URL.
-- Keberhasilan transfer ke staging tidak sama dengan status per-file `Synced`.
-- `/finalize` memeriksa metadata Session, seluruh Point Results, seluruh Evidence dalam manifest, keberadaan objek, ukuran, MIME, magic bytes, dan SHA-256. Finalisasi sukses menghasilkan official receipt dan acknowledgment `Synced`.
-- Mobile baru memperbarui agregat Synchronization Status Session menjadi `Synced` setelah menerima official acknowledgment `/finalize`. Business Status Inspection Session tetap `Submitted` dan tidak diubah akibat kegagalan sinkronisasi.
-
-## 6. Manual Annotation Policy `[Approved — ADR-007]`
-
-1. **Pemisahan data.** `evidence_annotations` adalah objek terpisah yang merujuk Original Evidence melalui `evidence_id`; tidak pernah mengubah binary atau checksum Original Evidence.
-2. **Cakupan fase.** Manual Annotation oleh Technical Reviewer tersedia pada Web Phase 4. Manual Annotation Controls pada Mobile ditunda ke **Post-VS1** dan tidak termasuk integrasi Mobile VS1.
-3. **Immutability setelah simpan.** Annotation yang sudah disimpan bersifat immutable. Koreksi dilakukan dengan membuat Annotation baru. Draft yang belum disimpan boleh diedit atau dibatalkan. Penghapusan permanen tidak menjadi operasi normal.
-4. **Internal Only.** Client tidak memiliki akses langsung ke objek Annotation internal Inspector/Technical Reviewer. Informasi yang disetujui untuk Client disampaikan melalui keluaran/laporan resmi sesuai otorisasi terpisah.
-5. **Identitas.** Setiap Annotation memerlukan `client_uuid` yang wajib dan unik. Web membuat UUID sebelum Annotation disimpan; Mobile kelak membuat UUID secara offline pasca-VS1. Retry atas operasi Annotation yang sama harus menggunakan UUID yang sama agar tidak membuat duplikat; Backend tetap dapat memakai internal primary key. Contoh `author_type` seperti `inspector` atau `reviewer` hanya ilustrasi, bukan enum resmi sebelum diputuskan melalui sumber domain/RBAC yang berwenang (`OQ-07` / `BD-02`).
-6. **Sinkronisasi Mobile.** Sinkronisasi Annotation Mobile pasca-VS1 merupakan alur tersendiri di luar `/finalize`; endpoint, payload, retry, dan kontrak teknisnya belum ditetapkan di dokumen ini.
-7. **Tidak memengaruhi finalisasi Session.** Kegagalan sinkronisasi Annotation pasca-VS1 tidak membatalkan atau membalikkan finalisasi Session yang sudah berhasil dan tidak mengubah lifecycle Original Evidence.
-
-## 7. AI Advisory Annotation dan Isolated Evaluation Domain
-
-Diagram berikut menunjukkan **pemisahan konseptual** antara Original Evidence klien, metadata/status upload, Annotation manual, dan evaluasi AI. Diagram ini bukan ERD fisik final dan tidak mengklaim migration, model, atau isolasi fisik telah diterapkan.
-
-```mermaid
-flowchart LR
-    Original["Original Evidence Binary Klien\nPrivate Vault — Immutable\nSHA-256 Verified"] --- Evidence["evidence Klien\nIdentitas & Metadata Akuisisi\nImmutable — Dilarang ke AI"]
-    Evidence --> UploadState["evidence_upload_states\nServer SSOT Status Penerimaan"]
-    UploadState --> Attempts["evidence_upload_attempts\nRiwayat Percobaan Upload"]
-    Evidence --> Manual["evidence_annotations\nObjek Annotation Manual Terpisah\nInternal Only"]
-    Fixture["Dataset Evaluasi Terisolasi\nSintetis / Publik Sesuai Terms /\nDataset Non-Sensitif yang Diizinkan\nNol Relasi ke evidence_id Klien"] --> AIAnnotation["AI Advisory Annotation\nHanya Evaluasi Terisolasi\nBukan Analisis Evidence Klien"]
-```
-
-- **Rendering di UI (Web & Mobile — `[Proposed]`):**
-  - **Original Evidence Klien:** selalu dirender sebagai lapisan dasar *read-only*. Annotation manual Inspector/Technical Reviewer, ketika tersedia sesuai fase dan otorisasi, ditampilkan sebagai overlay non-destruktif (misalnya vector/JSON) yang terpisah dari binary Original Evidence.
-  - **AI Advisory Annotation:** hanya berlaku untuk fixture/dataset evaluasi yang terisolasi. Annotation ini tidak boleh ditampilkan sebagai overlay maupun hasil analisis atas Original Evidence klien. Contoh `author_type` seperti `inspector`, `reviewer`, atau `ai_advisory` bukan enum resmi sampai diputuskan melalui sumber domain/RBAC yang berwenang (`OQ-07` / `BD-02`).
-
-- AI Advisory Annotation tidak boleh memiliki `evidence_id` yang merujuk Original Evidence klien dan tidak boleh ditulis sebagai Annotation klien.
-- Evaluasi AI hanya menggunakan fixture/dataset sintetis, publik sesuai terms, atau non-sensitif yang secara eksplisit diizinkan melalui Privacy Gate fail-closed dan terisolasi.
-- AI Advisory Annotation dari fixture uji tidak ditampilkan sebagai overlay atau hasil analisis pada Client Evidence dan tidak memengaruhi `Finding` produksi.
-- Batas pemisahan logis domain evaluasi AI harus dipertahankan. Bentuk isolasi fisik (database, schema, storage, atau mekanisme lainnya) masih memerlukan keputusan tersendiri dan tidak boleh diklaim telah diterapkan.
-- Status Evidence `Synced` hanya berarti sinkronisasi Evidence berhasil; status tersebut bukan pemicu maupun izin mengirim Evidence klien ke AI.
-
-## 8. Hal yang Tetap Terbuka
-
-| ID / Area | Status dan batas |
-|---|---|
-| `DD-07` — deployment S3-compatible | Provider/hosting produksi, konfigurasi bucket, credential, dan kesiapan deployment belum diverifikasi. |
-| Signed URL renewal / idempotency | Kontrak renewal setelah URL expired harus konsisten dengan replay `Idempotency-Key` pada `ADR-006`/`API-CONTRACT.md`. Jangan mengasumsikan key baru, reset idempotency, atau penerbitan URL berbeda bila belum didefinisikan oleh kontrak aktif. |
-| Storage promotion recovery | Strategi pemulihan partial promotion / kegagalan DB transaction / race lintas object storage dan MySQL perlu dirinci pada desain implementasi dan diuji; dokumen ini tidak mengklaim distributed atomicity. |
-| `DD-06` — retention/archival | Retensi jangka panjang, archival, dan metadata kegagalan di luar batas cleanup ADR-007 belum ditetapkan. |
-| `OQ-07` / `BD-02` — RBAC | Pemetaan Role Enum/sub-role dan enum resmi `author_type` belum final. |
-| Evidence identifier naming | Pastikan `evidence_client_uuid` yang muncul pada alur/manifest dan `evidence.client_uuid` pada model data menunjuk identitas Evidence yang sama; jangan memperkenalkan identifier kedua. Nama field final harus mengikuti kontrak API dan Data Dictionary aktif. |
-| Mobile Annotation pasca-VS1 | Endpoint, payload, retry, dan sync contract belum ditetapkan. |
-| Physical schema/migrations | Skema fisik final, migration, model, dan policy runtime belum dianggap diimplementasikan atau diverifikasi. |
-| Runtime verification | Pengujian private storage, signed URL, tenant isolation, staging, atomic promotion, cleanup, quarantine, dan concurrency belum dilakukan dalam dokumen ini. |
-| Commercial PDF | Bukan bagian dari Evidence Storage VS1; `DP-02` menetapkan metadata/reference-only untuk Commercial Readiness awal. Upload PDF menunggu kebijakan terpisah. |
-
-## 9. Verification Checklist (Untuk Tahap Implementasi Setelah Otorisasi)
-
-Checklist ini adalah kriteria pengujian yang diusulkan untuk digunakan setelah implementasi memperoleh otorisasi. Checklist ini **bukan** klaim pengujian telah dijalankan.
-
-- [ ] Original Evidence disimpan ke private local vault di Mobile dan private storage di Backend.
-- [ ] Tidak ada route, symlink, bucket, atau object ACL publik untuk Original Evidence.
-- [ ] Signed `GET` hanya diterbitkan setelah auth, Policy, dan tenant validation; TTL `5 menit`.
-- [ ] Signed `PUT` hanya diterbitkan untuk manifest Evidence yang sah; TTL `15 menit`.
-- [ ] Endpoint `POST /evidence/{clientUuid}/upload` tidak menerima multipart/body file dan tidak menyatakan `Synced`.
-- [ ] File `>25 MB`, WebP, MIME palsu, ekstensi palsu, dan magic bytes yang tidak cocok ditolak.
-- [ ] SHA-256 server dihitung dari binary staging aktual dan dibandingkan dengan manifest.
-- [ ] `first-valid-write-wins` teruji pada upload paralel; hash identik idempoten dan hash berbeda tidak menimpa objek kanonis.
-- [ ] Signed URL, token, dan secret tidak muncul utuh dalam log.
-- [ ] Staging orphan dibersihkan `24 jam` setelah URL expired.
-- [ ] Binary gagal verifikasi ditempatkan di private quarantine dengan batas maksimum `7 hari`.
-- [ ] `/finalize` menjadi satu-satunya official aggregate Session acknowledgment; endpoint tanpa body, Bearer PAT, `Idempotency-Key` UUID-v4; `422 SESSION_FINALIZATION_NOT_READY` non-terminal dan retry memakai key yang sama; gagal finalisasi tidak membuat `sync_receipts`.
-- [ ] Mobile tidak menyatakan `Synced` sebelum menerima official acknowledgment `/finalize`.
-- [ ] Policy tenant/client isolation diuji untuk baca, URL signing, upload, dan download.
-- [ ] Manual Annotation tidak mengubah checksum/binary Original Evidence dan tidak dapat diakses langsung oleh Client.
-- [ ] Privacy test memastikan tidak ada jalur yang mengirim Original Evidence klien atau turunannya kepada provider/model AI.
-
-## 10. Referensi SSOT
-
-- `docs/07-decisions/ADR-001-kilo-gateway-free-router-policy.md` — AI privacy boundary atas Original Evidence klien.
-- `docs/07-decisions/ADR-005-backend-transient-syncing-state.md` — status `Syncing` transien Backend.
-- `docs/07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md` — outbox, idempotency, `/finalize`, official acknowledgment, dan conflict recovery.
-- `docs/07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md` — TD-10, private storage, signed URL, file policy, staging/promotion, cleanup/quarantine, dan annotation policy.
-- `docs/07-decisions/ADR-009-canonical-backend-database-mysql-8-4-lts.md` — database backend kanonis MySQL `8.4` LTS / InnoDB; supersedes `ADR-002`.
-- `docs/02-architecture/API-CONTRACT.md` — kontrak manifest, endpoint signing/upload, dan `/finalize`.
-- `docs/02-architecture/DATABASE-DESIGN.md` dan `DATA-DICTIONARY.md` — pemisahan `evidence`, upload state, attempt, dan annotation.
-- `docs/02-architecture/MOBILE-OFFLINE-SYNC.md` — Local State Authority vs Server State Authority dan sinkronisasi Mobile.
-- `docs/04-quality/SECURITY-AND-PRIVACY.md` — perlindungan Evidence dan akses privat.
-- `docs/99-project-control/OPEN-QUESTIONS.md` — `DD-06`, `DD-07`, `OQ-07`, dan gate yang masih terbuka.
+1. **Local-only coursework scope (`ES-001`).** Local infrastructure only; S3, Cloudflare R2, MinIO, and other cloud object storage are not required for the agreed coursework scope. Future cloud production deployment requires a separate decision.
+2. **Private storage only (`ES-002`, `ES-003`).** Canonical and temporary Evidence objects are never stored on public disks, exposed through public symlinks, or reachable via public/direct URLs or exposed filesystem paths.
+3. **Three independent Evidence domains (`ES-004`, `ES-005`).** **Inspection Original Evidence**, **Payment Proof**, and **Completion Evidence** maintain separate business relationships, authorization policies, lifecycles, upload commands, acknowledgments, and retention anchors. A shared low-level private storage adapter is permitted, but no generic endpoint or service merges all three business lifecycles.
+4. **Canonical bytes are immutable (`ES-012`, `ES-014`).** Accepted original binaries and checksums are never overwritten in place. Corrections or resubmissions create new Evidence objects with new UUIDs and checksums.
+5. **SHA-256 integrity from exact bytes (`ES-012`).** Backend computes SHA-256 from exact received bytes and verifies it against the expected operation checksum before canonical promotion.
+6. **Evidence-first, business-state-after-storage (`ES-006`).** Validate authorization and business state, write to private staging, validate and promote to canonical storage, and only then commit the business state update, Evidence relationship, and audit record inside a short MySQL `8.4` LTS InnoDB transaction (`ADR-009`). Notify only after commit (`BR-113`).
+7. **Separate finalization boundaries (`ES-007`).** Inspection Session `/finalize` remains the sole official aggregate acknowledgment for Inspection Original Evidence (`sync_receipts` strict `1:1`). Payment Proof, Completion Evidence, device-reported audit delivery, and Administrative Recovery never reuse `/finalize` or write to `sync_receipts`.
+8. **AI Privacy Firewall — zero exceptions (`ADR-001`).** Original Evidence (and all derivatives: `thumbnail`, `preview`, `compression`, `redaction`, `crop`, `transformed image`, or traceable copies) must never be sent to any AI provider (free or paid) for any purpose. Historical AI pathways in `UC-23`, `UC-24`, `UC-27` remain `Not Applicable` / prohibited.
+9. **Commercial Readiness `DP-02` separation.** Allowing PDF for Payment Proof and Completion Evidence does **not** authorize commercial-document/PDF uploads in Commercial Readiness (`DP-02` remains metadata/reference-only).
+10. **Provenance boundary.** Payment Proof and Completion Evidence policies are user-approved design extensions. Follow-up lifecycle in `UC-37` remains an unverified candidate; do not misrepresent Completion Evidence as a fully recovered historical requirement.
 
 ---
 
-**End of EVIDENCE-STORAGE reconciliation v2.2.1 (metadata-only correction).** Penerapan v2.2.1 hanya menyelaraskan metadata/status dokumen setelah v2.2 diterapkan. Tidak ada source code, migration, database, dependency, `.env`, konfigurasi runtime, atau storage object yang diubah.
+## 2. Private Local Storage Architecture
+
+### 2.1 Backend Dedicated Private Disk Concept (`ES-002`)
+- One private local filesystem root with **separate namespaces** for:
+  1. Inspection Original Evidence
+  2. Payment Proof
+  3. Completion Evidence
+- **Security Note on Current Laravel Configuration (`aivis-web/config/filesystems.php`):** The starter `local` disk points to `storage/app/private` but currently configures `'serve' => true` and `'throw' => false`. **Do not reuse that disk directly for canonical Evidence** merely because its root is private. Future authorized implementation must define a **dedicated private Evidence disk concept** with:
+  - public/signed serving disabled (`'serve' => false`), and
+  - storage failures surfaced loudly (`'throw' => true`) rather than silently converted to success.
+- *Status:* No dedicated disk exists yet in `config/filesystems.php`, and no configuration edit is authorized here. Exact path layout, filesystem permissions, and backup strategy remain open to detailed implementation design.
+
+### 2.2 Mobile Local Evidence Vault (`ES-021`–`ES-025`)
+- Inspection Original Evidence binaries live in app-private device storage (never public/shared gallery or base64 inside SQLite/JSON).
+- Mobile database stores metadata, UUID, checksum, local file reference, sync status, and separate local binary availability (`Present` | `Deleted Locally`).
+- Packages (`drift`, `flutter_secure_storage`, `get_storage`, `path_provider`) are not yet installed in `aivis_mobile/pubspec.yaml`.
+
+### 2.3 Isolated AI Evaluation Domain Boundary
+- AI evaluation operates exclusively on synthetic, public-per-terms, or explicitly approved isolated datasets with zero relation to client `evidence_id`. Physical isolation mechanism remains `[Pending Decision]`.
+
+---
+
+## 3. Authenticated Backend Streaming & Access Control (`ES-003`, `ES-015`, `ES-016`)
+
+- **Authentication:** Web session (Fortify) or Mobile Bearer PAT (Sanctum, ability `field:mobile` for Field mobile endpoints).
+- **Authorization (Fail-Closed):** Domain-specific Laravel Policy checking explicit permission, parent business-record relationship, and tenant `client_id` isolation before streaming bytes. Role/title or UUID knowledge alone is insufficient. *(Final `RoleSlug`-to-permission mapping remains open under `ES-OPEN-10` / `OQ-07`.)*
+- **No direct/public URLs or path leaks:** Signed `GET`/`PUT` URLs from historical `ADR-007` are superseded for coursework scope. Never return private filesystem paths or public URLs.
+- **Protective response headers:**
+  - `Cache-Control: private, no-store`
+  - `X-Content-Type-Options: nosniff`
+  - `Content-Disposition: attachment` *(except where a separately approved inline-preview policy exists)*
+- **Binary-access audit (`ES-016`):** Log actor, Evidence ID, domain, parent record ID, action (`View`/`Download`), UTC timestamp, result, and request ID. Never log binary bytes, PAT, credentials, or sensitive URLs.
+- **Open API details (`ES-OPEN-05`):** Exact route names, streaming mechanics, range-request handling, headers extensions, and error vocabulary remain open.
+
+---
+
+## 4. Upload, Validation & Promotion Workflows (`ES-005`–`ES-014`)
+
+### 4.1 Domain-Specific File Policies
+
+| Evidence Domain | Allowed Formats | Max Size per File | Special Security Gates | Notes |
+| :--- | :--- | :---: | :--- | :--- |
+| **Inspection Original Evidence** (`ES-009`) | JPEG/JPG, PNG only *(no PDF, no WebP)* | `25 MB` | Common byte-level checks (§4.2) | Preserves VS1 baseline; independent from Payment/Completion. |
+| **Payment Proof** (`ES-010`) | JPEG/JPG, PNG, PDF | `10 MB` | Common checks + PDF security gate (§4.3) | Rejects ZIP/RAR, executables, SVG, HTML. Total files/bytes per Payment Record open. |
+| **Completion Evidence** (`ES-011`) | JPEG/JPG, PNG, PDF | `25 MB` | Common checks + PDF security gate (§4.3) | Rejects ZIP/RAR, executables, SVG, HTML. Total files/bytes per submission open. |
+
+*Byte interpretation:* Whether `MB` means decimal MB or binary MiB remains **`OPEN` (`ES-OPEN-02`)**.
+
+### 4.2 Common Byte-Level Validation (`ES-012`)
+Required for every domain before canonical promotion:
+1. Extension allowlist check.
+2. Actual MIME type check (not client header trust alone).
+3. Magic-byte / file-signature check.
+4. Actual byte-size check.
+5. SHA-256 computed from exact received bytes and matched against expected operation checksum.
+6. Immutable canonical write (no overwrite of accepted Evidence; first-valid-write-wins for identical Inspection Evidence UUID).
+
+### 4.3 PDF Security Gate — Payment Proof & Completion Evidence Only (`ES-013`)
+- Must parse cleanly using a maintained PDF parser; reject encrypted/password-protected, malformed, JavaScript, Launch Actions, and embedded-file PDFs.
+- Require local antivirus scanning before promotion; **fail closed** if scanner is unavailable or scanning fails.
+- Preserve original PDF bytes and checksum; any sanitized/preview copy is a separate derivative.
+- *Open / Not Installed:* PDF parser (`ES-OPEN-03`) and local antivirus selection/version/update policy (`ES-OPEN-04`; ClamAV is a candidate only, not installed or authorized). Do **not** add PDF capability to Inspection Original Evidence.
+
+### 4.4 Upload Sequence, Idempotency & Finalization (`ES-005`–`ES-008`)
+- **Inspection Original Evidence:** Metadata/manifest submitted via `POST /api/v1/sync/sessions` (`ADR-006`). Binary upload uses a direct multipart domain workflow *(exact route & payload schema open under `ES-OPEN-05`; historical no-body signed `PUT` flow is superseded)*. Final verification of all manifest Evidence happens during `POST /api/v1/sync/sessions/{clientUuid}/finalize` (strict `1:1` `sync_receipts`, MySQL `8.4` InnoDB row-level lock).
+- **Payment Proof & Completion Evidence:** Independent domain upload workflows and transaction acknowledgments; neither calls `/finalize` nor creates `sync_receipts`.
+- **Per-domain idempotency (`ES-008`):** Scoped per domain endpoint. Retrying the same operation must not duplicate records, objects, or relationships; genuine resubmission uses new identity *(exact fingerprint inputs open under `ES-OPEN-15`)*.
+
+### 4.5 Cross-Resource Promotion & Recovery Journal Boundary (`ES-OPEN-07`)
+- Filesystem promotion and MySQL `8.4` InnoDB transactions are separate resources (no distributed ACID claim).
+- A recovery mechanism is conceptually required to detect and reconcile partial promotion, race conditions, or DB commit failure after staging/canonical writes.
+- **Intentionally left open (`ES-OPEN-07`):** No journal table name, physical columns, state vocabulary, retry limit, or compensation algorithm is defined here.
+
+---
+
+## 5. Manual Annotation Policy (`ADR-007 §2.4` — Preserved)
+
+- `evidence_annotations` remains separate from Original Evidence binary/checksum.
+- Web Technical Reviewer annotations: **Phase 4**. Mobile Inspector annotations: **deferred post-VS1** (separate sync contract outside `/finalize`).
+- Saved annotations are **immutable** (corrections create new records) and **Internal Only** (Clients have no direct access).
+- Required unique `client_uuid`; `author_type` mapping remains open (`OQ-07` / `BD-02`).
+
+---
+
+## 6. Retention, Legal Hold & Operational Cleanup (`ES-017`–`ES-020`)
+
+1. **Canonical auto-deletion disabled (`ES-020`).** Do not automatically delete canonical Evidence binaries in any domain until numeric per-domain schedules are approved (`ES-OPEN-01`).
+2. **Parent-record retention clock (`ES-017`, `ES-018`).** Starts from applicable parent record's retention anchor (not upload time). Multi-parent references wait for the latest applicable end. Archival does not reset retention. Legal hold suspends destruction; remaining time resumes upon release. Unknown retention end is **fail-closed / on hold**.
+3. **Logical Retention Anchor Metadata (`ES-019`):** `retention_start_at`, `retention_until`, `legal_hold_status`, `retention_policy_id`, `destruction_status` (UTC; logical vocabulary only, not approved physical schema).
+4. **Operational temporary cleanup (non-canonical):**
+   - Orphan staging cleanup: `24`-hour duration retained, **but start trigger is `OPEN` (`ES-OPEN-13`)** because signed URL expiry no longer applies.
+   - Failed-verification quarantine: max `7` days (never becomes canonical).
+   - Mobile abandoned temporary restore files: `24` hours (`ES-025`).
+   - *No cleanup or destruction scheduler is authorized yet.*
+5. **Audit retention separation (`ES-029`, `ES-039`).** Event-specific `10`-year retention applies **only** to Backend Device-Reported Audit Events (`LOCAL_DELETE`/`LOCAL_RESTORE`) and Administrative Recovery Records (`DD-06` Group C). It does **not** set `10`-year binary retention and does **not** close `DD-06` globally.
+
+---
+
+## 7. Mobile Local Lifecycle, Device-Reported Audit & Administrative Recovery (`ES-021`–`ES-039`)
+
+- **Mobile binary retention & deletion (`ES-021`–`ES-023`):** Keep local Original Evidence after `Synced`. Manual deletion requires valid `sync_receipt`, confirmed `Synced`, no unresolved conflict, no upload/finalization in progress, and explicit user confirmation. Deletes local binary only; preserves metadata/UUID/checksum/receipt/attempt history and Backend canonical binary. Server `evidence_upload_states` remains `Pending` | `Synced` | `Failed` | `Conflict`; Mobile tracks `Present` | `Deleted Locally` separately.
+- **Verified restore (`ES-024`, `ES-025`):** User-initiated for `Synced` Evidence only via Authenticated Backend Streaming into private temp restore storage; verify SHA-256, size, and identity before atomic promotion to Local Evidence Vault. Abandoned temp files cleaned after `24` hours.
+- **Device-reported audit events (`ES-026`–`ES-032`):** Append-only local `local_evidence_audit_events` (`LOCAL_DELETE`, `LOCAL_RESTORE`, failures included) delivered via separate outbox to a dedicated Backend domain store (**never** merged into Backend-originated `audit_logs` or `sync_receipts`). Carries `device_event_id`, installation `device_id`, monotonic `device_sequence`, untrusted device `occurred_at` (UTC), origin actor; Backend derives actor from PAT, checks binding, records `server_received_at`, marks `device_reported`. Out-of-order accepted; sequence gaps flagged without blocking; `10`-year Backend retention from `created_at` UTC (`DD-06` Group C). Local copy has no auto-cleanup or manual delete (`ES-OPEN-14` for backup/export).
+- **Device identity, revocation, retirement & Administrative Recovery (`ES-033`–`ES-039`):** Installation-scoped UUID `device_id` (not hardware fingerprint); same-lineage backup rule (`ES-OPEN-09`); credential revocation preserves identity/history; permanent retirement blocks pending delivery with `DEVICE_RETIRED`; immutable origin actor (no reassignment). Separate append-only Administrative Recovery Record uses `device_audit_recovery.create` and `device_audit_recovery.approve` (explicit admin designation; `system_administrator` alone does not auto-grant; creator ≠ approver), statuses `PENDING_REVIEW` | `ACCEPTED_AS_ADMINISTRATIVE_RECORD` | `REJECTED`, emits `DEVICE_AUDIT_RECOVERY_CREATED` & `DEVICE_AUDIT_RECOVERY_REVIEWED` linked by correlation ID, `10`-year retention from Backend `created_at` UTC (`DD-06` Group C), never creates `sync_receipt`, and never claims original device event as verified.
+
+---
+
+## 8. Open Decisions (`ES-OPEN-01`–`ES-OPEN-15`)
+
+| ID | Open Item | Scope |
+| :--- | :--- | :--- |
+| `ES-OPEN-01` | Numeric retention period per Evidence binary domain | Before retention/destruction scheduler |
+| `ES-OPEN-02` | Decimal `MB` vs binary `MiB` byte definition | Inspection / Payment / Completion validation |
+| `ES-OPEN-03` | PDF parser selection & maintenance policy | Payment Proof & Completion Evidence only |
+| `ES-OPEN-04` | Antivirus selection/version/update policy (ClamAV candidate) | Payment Proof & Completion Evidence only |
+| `ES-OPEN-05` | Exact upload/download routes, multipart schemas, streaming & error codes | Slices 2–3 & Payment/Completion |
+| `ES-OPEN-06` | Physical data model, FKs, cardinalities & history links for Payment/Completion | Payment Proof & Completion Evidence |
+| `ES-OPEN-07` | Filesystem promotion & DB recovery-journal mechanics | Inspection / Payment / Completion |
+| `ES-OPEN-08` | Device-reported audit Backend schema & endpoint | Mobile audit delivery |
+| `ES-OPEN-09` | Device identity lineage proof & fork detection | Mobile identity/restore |
+| `ES-OPEN-10` | `RoleSlug`-to-permission mapping (`OQ-07`/`BD-02`) | Policies & Administrative Recovery |
+| `ES-OPEN-11` | Administrative Recovery proof & review payload schema | Administrative Recovery |
+| `ES-OPEN-12` | Global `DD-06` status & `DD-07` local-only coursework disposition | Governance / Phase 3–7 |
+| `ES-OPEN-13` | Cleanup start trigger replacing signed URL expiry (`24h` orphan staging) | Operational staging cleanup |
+| `ES-OPEN-14` | Mobile local audit ledger backup/export expectations | Mobile local audit |
+| `ES-OPEN-15` | Exact per-domain idempotency fingerprint inputs | Upload endpoint idempotency |
+
+---
+
+## 9. Future Implementation Verification Checklist (`NOT RUN` — Post-Authorization Only)
+
+- [ ] Dedicated private Evidence disk configured with `'serve' => false` and `'throw' => true`; zero public routes/symlinks/direct URLs.
+- [ ] Three separate domain namespaces & upload workflows; Payment/Completion never invoke `/finalize` or write `sync_receipts`.
+- [ ] Authenticated Backend Streaming enforces auth, Policy, permission, parent link, tenant `client_id` fail-closed, and headers (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`).
+- [ ] Byte-level validation (extension, MIME, magic bytes, size per `ES-OPEN-02`, SHA-256) and immutable canonical write verified for all domains.
+- [ ] PDF parser + fail-closed local antivirus tested only for Payment Proof & Completion Evidence (Inspection rejects PDF & WebP).
+- [ ] Binary access audit logs required metadata without binary bytes, PAT, credentials, or sensitive URLs.
+- [ ] Canonical Evidence auto-deletion confirmed disabled until `ES-OPEN-01` schedules are approved.
+- [ ] Mobile Verified-Sync-Gated Local Deletion, `Present`/`Deleted Locally` separation, verified restore + `24h` temp cleanup, separate device-reported audit store, and Administrative Recovery four-eyes flow verified in their respective phases.
+- [ ] AI Privacy Firewall negative tests confirm zero client Evidence/derivatives reach any AI provider.
+
+---
+
+## 10. References
+
+- [ADR-010](../07-decisions/ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md), [ADR-007 (Partially Superseded)](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md), [ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md), [ADR-009](../07-decisions/ADR-009-canonical-backend-database-mysql-8-4-lts.md), [ADR-001](../07-decisions/ADR-001-kilo-gateway-free-router-policy.md)
+- [API-CONTRACT.md](./API-CONTRACT.md), [DATABASE-DESIGN.md](./DATABASE-DESIGN.md), [DATA-DICTIONARY.md](./DATA-DICTIONARY.md), [MOBILE-OFFLINE-SYNC.md](./MOBILE-OFFLINE-SYNC.md), [SECURITY-AND-PRIVACY.md](../04-quality/SECURITY-AND-PRIVACY.md), [OPEN-QUESTIONS.md](../99-project-control/OPEN-QUESTIONS.md)

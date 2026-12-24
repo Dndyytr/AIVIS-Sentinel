@@ -1,11 +1,11 @@
 # API Contract — AIVIS Sentinel (`/api/v1/*`)
 
 > **Single Source of Truth (SSOT):** Kontrak REST API versi 1 antara **AIVIS Web Backend (`aivis-web/`)** dan **AIVIS Field Mobile (`aivis_mobile/`)**.
-> **Status:** Kontrak `/api/v1/*` tetap **`Approved`** melalui ADR-006, ADR-007, dan ADR-008 (`2026-12-21`). **Implementation Authorization: PARTIAL — Expanded Mobile Authentication VS1 Scope approved `2026-12-23`; documentation review gate remains active.** Cakupan yang disetujui terbatas pada `POST /api/v1/auth/login`, `POST /api/v1/auth/two-factor-challenge`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, fondasi Sanctum PAT, pemetaan role khusus autentikasi mobile, pemeriksaan status akun/kelayakan mobile, middleware PAT `field:mobile`, challenge 2FA, limiter API, serta satu event `auth.logout` pada unified `audit_logs`. **Source-code execution remains on hold until this documentation reconciliation passes independent review.** Work Orders, sync, Evidence, Controlled Account Invitation, full RBAC, administrasi deactivation/reactivation, global session/token revocation, general Audit Log module, dan endpoint lain tetap di luar cakupan. Fondasi device-binding/TTL/device-cap PAT sudah diuji terpisah; namun issuer saat ini masih menerbitkan ability wildcard `*`, yang bertentangan dengan DP-AUTH-11 dan belum diperbaiki. Endpoint autentikasi belum selesai diimplementasikan atau diverifikasi. `OQ-07`, `BD-04`/`OQ-10`, `OQ-11`, serta detail fisik/schema Audit Log yang disebut pada dokumen terkait tetap terbuka.
+> **Status:** Kontrak `/api/v1/*` tetap **`Approved`** melalui ADR-006 dan ADR-008 (`2026-12-21`) serta ADR-010 (`2026-12-23`, *partially superseding* ketentuan transfer/S3/signed-URL ADR-007 untuk coursework scope; ketentuan non-conflicting ADR-007 tetap dipertahankan). **Implementation Authorization: PARTIAL — Expanded Mobile Authentication VS1 Scope approved `2026-12-23`; documentation review gate remains active.** Cakupan yang disetujui terbatas pada `POST /api/v1/auth/login`, `POST /api/v1/auth/two-factor-challenge`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, fondasi Sanctum PAT, pemetaan role khusus autentikasi mobile, pemeriksaan status akun/kelayakan mobile, middleware PAT `field:mobile`, challenge 2FA, limiter API, serta satu event `auth.logout` pada unified `audit_logs`. **Source-code execution remains on hold until this documentation reconciliation passes independent review.** Work Orders, sync, Evidence, Controlled Account Invitation, full RBAC, administrasi deactivation/reactivation, global session/token revocation, general Audit Log module, dan endpoint lain tetap di luar cakupan. Fondasi device-binding/TTL/device-cap PAT sudah diuji terpisah; verifikasi kode aktual `MobilePersonalAccessTokenIssuer.php:80` menunjukkan issuer **sudah** menerbitkan `'abilities' => ['field:mobile']` (catatan wildcard `*` sebelumnya sudah usang). Endpoint autentikasi lain (mis. `/logout`) belum selesai diimplementasikan atau diverifikasi. `OQ-07`, `BD-04`/`OQ-10`, `OQ-11`, serta detail fisik/schema Audit Log yang disebut pada dokumen terkait tetap terbuka.
 
 ---
 
-## 1. Konvensi Umum API (`ADR-006`, `ADR-007`, `ADR-008` — Contract Approved; Implementation Authorization Partial)
+## 1. Konvensi Umum API (`ADR-006`, `ADR-008`, `ADR-010` / non-conflicting `ADR-007` — Contract Approved; Implementation Authorization Partial)
 
 - **Base Path:** `/api/v1` (`TD-06`; JSON exception rendering `api/*` aktif di `aivis-web/bootstrap/app.php` `[Verified]`).
 - **Header Wajib:**
@@ -75,10 +75,12 @@
 | `GET /api/v1/work-orders` | Daftar WO (`?updated_since=`, pagination `20`/`100`, filter server user/assignment/tenant) | Bearer + `WorkOrderPolicy` | Tidak |
 | `GET /api/v1/work-orders/{id}` | Detail WO read-only (`404` bila tak ada/disembunyikan) | Bearer + `WorkOrderPolicy` | Tidak |
 | `POST /api/v1/sync/sessions` | Submit metadata Session + Point Results + manifest Evidence (`201 Created`+`Location` / `200 OK` replay) | Bearer + `WorkOrderPolicy` | **Wajib** |
-| `POST /api/v1/evidence/{clientUuid}/upload` | **Tanpa body:** terbitkan **signed `PUT` URL (`15` menit)** dari manifest tersimpan (`ADR-007`) | Bearer + `InspectionSessionPolicy` | **Wajib** |
+| *(Domain-specific Inspection upload — route/schema `OPEN` `ES-OPEN-05`)* | Upload biner **direct multipart** ke private staging lokal per domain (menggantikan no-body signed `PUT` URL `ADR-007` untuk coursework scope — **`ADR-010`**) | Bearer + `InspectionSessionPolicy` | **Wajib** (`ES-OPEN-15`) |
 | **`POST /api/v1/sync/sessions/{clientUuid}/finalize`** | **Tanpa body:** validasi penuh + InnoDB row lock + satu-satunya penerbit official `sync_receipts` (`1:1`) | Bearer + `InspectionSessionPolicy` | **Wajib (UUID-v4)** |
 | `GET /api/v1/sync/sessions/{clientUuid}/status` | Status persisten aktual server (`Pending`/`Synced`/`Failed`/`Conflict`, read-only) | Bearer + `InspectionSessionPolicy` | Tidak |
 | `GET /api/v1/audit-logs` | Read-only query `audit_logs` terpadu (`GAP-07`: `system_administrator` global; `project_coordinator` & `technical_reviewer` audit konflik job berwenang; `client_representative` & lainnya ditolak) | Bearer + `AuditLogPolicy` (server-side role/perm/tenant/job) | Tidak |
+| *(Read/download streaming — `ES-003`, route `OPEN` `ES-OPEN-05`)* | **Authenticated Backend Streaming** dengan `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` (tanpa signed/public URL atau path filesystem) | Web session / Bearer + domain Policy + `client_id` fail-closed | Tidak |
+| *(Payment Proof, Completion Evidence, Device Audit Events, Admin Recovery — route/schema `OPEN` `ES-OPEN-05`/`08`/`11`)* | Workflow independen di luar Inspection `/finalize` dan di luar `sync_receipts` (`ADR-010`) | Auth + domain Policy + `ES-OPEN-10` | Per-domain (`ES-OPEN-08`/`15`) |
 
 *(Catatan: `evidence_annotations` mobile sync **ditunda pasca-VS1** per `ADR-007` — tidak termasuk endpoint VS1 di atas.)*
 
@@ -107,7 +109,7 @@
 }
 ```
 
-**Respons `200 OK` (tanpa 2FA aktif):** envelope standar `ADR-008`; `data` berisi `token`, `token_type: "Bearer"`, `expires_at` (`+90` hari), dan `user` (`id`, `name`, `email`, `role: "field_inspector"`, `account_type: "staff"`). PAT yang akan diterbitkan sesuai baseline baru harus memiliki Sanctum ability `field:mobile` (tepat satu ability; tanpa wildcard `*`). **Catatan kondisi source saat ini:** `MobilePersonalAccessTokenIssuer` yang sudah diuji masih membuat `abilities = ['*']`; perubahan issuer dan assertion test ke `field:mobile` belum dilakukan dan menjadi pekerjaan source-code pertama setelah documentation review PASS.
+**Respons `200 OK` (tanpa 2FA aktif):** envelope standar `ADR-008`; `data` berisi `token`, `token_type: "Bearer"`, `expires_at` (`+90` hari), dan `user` (`id`, `name`, `email`, `role: "field_inspector"`, `account_type: "staff"`). PAT yang akan diterbitkan sesuai baseline baru harus memiliki Sanctum ability `field:mobile` (tepat satu ability; tanpa wildcard `*`). **Catatan kondisi source saat ini (terverifikasi):** `aivis-web/app/Services/MobilePersonalAccessTokenIssuer.php:80` **sudah** menetapkan `'abilities' => ['field:mobile']` (tepat satu ability, tanpa wildcard `*`); catatan lama tentang wildcard `*` telah dikoreksi.
 
 **Respons `202 Accepted` (2FA aktif dan terkonfirmasi):**
 ```json
@@ -231,24 +233,12 @@ Respons `202` tidak boleh berisi PAT atau token bearer.
 }
 ```
 
-### 3.3 Otorisasi Upload Biner Evidence (`POST /api/v1/evidence/{clientUuid}/upload` — `ADR-007`)
-- **Tanpa request body** + header `Authorization: Bearer` + `Idempotency-Key`. Backend mengambil metadata (UUID, MIME `image/jpeg`\|`image/png`, ukuran `<= 25 MB`, SHA-256, relasi Session/WO) dari manifest yang telah diterima.
-- **Response `200 OK`:** menerbitkan **signed `PUT` URL** (TTL **`15` menit**) menuju **unique private staging object** untuk attempt ini:
-```json
-{
-  "data": {
-    "evidence_client_uuid": "0195f7c2-9b10-7c21-9b34-61a8e41b2c20",
-    "upload_method": "PUT",
-    "upload_url": "<signed-put-url-ttl-15m-never-log>",
-    "expires_at": "ISO-8601 (+15m)"
-  },
-  "meta": {
-    "request_id": "<uuid>",
-    "server_time": "2026-12-21T08:20:10Z"
-  }
-}
-```
-- **Aturan Integritas:** URL baru **tidak** diterbitkan bila Evidence sudah `Synced`. Atomic promotion (*first-valid-write-wins*) ke Original Evidence kanonis dilakukan saat verifikasi (duplikat hash sama diterima idempoten; hash beda ditolak sebagai kegagalan integritas). Gagal verifikasi → `Failed` + private quarantine (maks. `7` hari). Orphan staging dibersihkan `24` jam pasca URL expired. Tidak ada endpoint konfirmasi upload tambahan di VS1. Error: `400`, `401`, `403`, `404`, `409`, `413`, `422`, `429`, `5xx`.
+### 3.3 Upload Biner & Authenticated Streaming Evidence (`ADR-010`, `ES-OPEN-05`/`13`/`15`)
+- **Penggantian Alur Transfer (`ADR-010` — coursework scope):** Alur lama `POST /api/v1/evidence/{clientUuid}/upload` tanpa body yang menerbitkan signed `PUT` URL (`15` menit) dan signed `GET` URL (`5` menit) **digantikan** oleh **direct multipart upload ke private local staging** per domain serta **Authenticated Backend Streaming** untuk baca/download.
+- **Batas Terbuka (`ES-OPEN-05`, `ES-OPEN-08`, `ES-OPEN-11`, `ES-OPEN-15`):** Nama route final, schema multipart, detail range-request/header tambahan, payload device-reported audit delivery, payload Administrative Recovery, serta komponen fingerprint idempotency per domain **tetap terbuka** dan tidak dikarang di sini.
+- **Kebijakan File & Validasi (`ES-009`–`ES-013`):** Inspection Original Evidence (`JPEG`/`PNG`, maks. `25 MB`, tanpa PDF); Payment Proof (`JPEG`/`PNG`/`PDF`, maks. `10 MB`); Completion Evidence (`JPEG`/`PNG`/`PDF`, maks. `25 MB`). Interpretasi byte `MB` vs `MiB` tetap terbuka (`ES-OPEN-02`). Semua domain wajib cek ekstensi, MIME aktual, magic bytes, ukuran aktual, dan SHA-256 dari byte eksak. PDF khusus Payment/Completion wajib parser + antivirus lokal *fail-closed* (`ES-OPEN-03`/`04`).
+- **Header Proteksi Streaming (`ES-003`):** `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` (kecuali kebijakan inline preview disetujui terpisah). Tidak pernah mengekspos path filesystem atau URL publik/langsung.
+- **Aturan Integritas & Cleanup (`ES-014`, `ES-020`, `ES-OPEN-13`):** Canonical binary immutable (*first-valid-write-wins* untuk Inspection). Gagal verifikasi → `Failed` + private quarantine (maks. `7` hari). Orphan staging tetap `24` jam (**pemicu baru terbuka di `ES-OPEN-13`** setelah penghapusan signed URL expiry). Penghapusan otomatis canonical Evidence dinonaktifkan hingga retensi numerik disetujui (`ES-OPEN-01`).
 
 ### 3.4 Permintaan Finalisasi & Official Acknowledgement (`POST /api/v1/sync/sessions/{clientUuid}/finalize` — `ADR-006`)
 - **Tanpa request body**; Bearer PAT; `Idempotency-Key` wajib (**UUID-v4**).
@@ -321,7 +311,7 @@ Read-only; tidak memicu retry atau finalisasi; tidak pernah mengembalikan `Synci
   - `project_coordinator`: audit konflik dalam cakupan job yang menjadi kewenangannya.
   - `technical_reviewer`: audit konflik dalam cakupan job yang menjadi kewenangannya.
   - `client_representative` dan role lain: **tidak memperoleh akses** ke raw audit log secara otomatis (`403`).
-- Menggunakan common success envelope (`meta.pagination` default `20`, maks. `100`, `>100` → `422`) dan tidak pernah membocorkan Original Evidence, turunan gambar, signed URL penuh, PAT, password, atau rahasia industri. *(Daftar filter query tambahan & skema respons final tetap dilengkapi saat otorisasi implementasi.)*
+- Menggunakan common success envelope (`meta.pagination` default `20`, maks. `100`, `>100` → `422`) dan tidak pernah membocorkan Original Evidence, turunan gambar, path filesystem privat, PAT, password, atau rahasia industri. *(Daftar filter query tambahan & skema respons final tetap dilengkapi saat otorisasi implementasi.)*
 
 ---
 

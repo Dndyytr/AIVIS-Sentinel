@@ -5,7 +5,7 @@
 > - Vertical Slice 1 adalah strategi implementasi yang diusulkan (`[Proposed]`), bukan requirement bisnis resmi.
 > - Identifier **`AC-VS1-01` sampai `AC-VS1-07`** di bawah ini merupakan **identifier referensi internal dokumentasi** untuk kriteria usulan Vertical Slice 1 — **bukan ID `FR`, `UC`, atau `BR` resmi**.
 > - Seluruh kriteria Vertical Slice 1 berstatus **`[Proposed]`** serta mematuhi `BR-111`..`BR-114` dan 11 invariant kanonis (`INV-01`..`INV-11`) tanpa bypass.
-> - Mekanisme teknis yang direferensikan (`Drift/SQLite`, `Idempotency-Key`, `/finalize`, `sync_receipts`, `evidence_upload_states`): **`TD-10` ([ADR-007](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md)) dan `TD-11` ([ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md)) telah `Approved`** (`Implementation Not Authorized`, `Not Yet Verified`); **`TD-07`–`TD-09`** tetap **`Recommended / Pending Decision`** (`Approved for Forward Baseline`).
+> - Mekanisme teknis yang direferensikan (`Drift/SQLite`, `Idempotency-Key`, `/finalize`, `sync_receipts`, `evidence_upload_states`): **`TD-10` ([ADR-010](../07-decisions/ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md), *partially superseding* [ADR-007](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md) untuk coursework scope) dan `TD-11` ([ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md)) telah `Approved`** (`Implementation Not Authorized`, `Not Yet Verified`); **`TD-07`–`TD-09`** tetap **`Recommended / Pending Decision`** (`Approved for Forward Baseline`).
 
 ---
 
@@ -44,7 +44,7 @@
   4. Backend menjamin retry idempoten tidak menciptakan duplikasi record atau file.
 
 ### AC-VS1-06 — Backend Official Acknowledgment (`/finalize`) & Hybrid Conflict Handling `[Proposed]` (`ADR-006`)
-- **Given** metadata Session (`201 Created` + `Location` saat baru; `200 OK` replay identik), seluruh Point Results, dan seluruh file Evidence manifest (JPEG/PNG `<= 25 MB` via signed `PUT` URL + unique staging) terverifikasi SHA-256 di Server State Authority,
+- **Given** metadata Session (`201 Created` + `Location` saat baru; `200 OK` replay identik), seluruh Point Results, dan seluruh file Evidence manifest (JPEG/PNG `<= 25 MB` [byte `MB` vs `MiB` `OPEN` `ES-OPEN-02`] via direct multipart upload ke private local staging `ADR-010` — route `OPEN` `ES-OPEN-05`) terverifikasi SHA-256 di Server State Authority,
 - **When** Mobile memanggil `POST /api/v1/sync/sessions/{clientUuid}/finalize` (tanpa body, `Idempotency-Key` UUID-v4),
 - **Then** Backend (MySQL `8.4` LTS InnoDB row-level lock `REPEATABLE READ` + bounded retry maks. `3`, cek storage di luar txn panjang, `UNIQUE sync_receipts.inspection_session_id` strict `1:1`) menulis `sync_receipts` & unified `audit_logs` secara atomik (`BR-114`), auto-membuat maks. `1` draft `preliminary_finding` per `result_outcome = Finding` (tanpa duplikat replay), serta mengembalikan `200 OK` dengan `sync_receipt_id`, `server_sync_status: "Synced"`, & `server_ack_at`. Gagal sebelum lengkap → `422 SESSION_FINALIZATION_NOT_READY` (non-terminal; retry key sama dievaluasi ulang).
 - **Conflict Case (`ADR-006` Option D):** Session server `Synced` dengan payload identik → successful reconciliation (`Resolved / Server Acknowledged` lokal, bukan `409`). Payload berbeda / WO batal / WO dialihkan → HTTP `409` (`meta.reconciliation_required: true`), retry otomatis berhenti, Original Evidence dikarantina lokal (non-destruktif), dan butuh rekonsiliasi manusia berizin.
@@ -52,7 +52,7 @@
 ### AC-VS1-07 — Staff Review di AIVIS Web `[Proposed]`
 - **Given** Inspection Session memiliki Business Status `Submitted` serta telah memperoleh server aggregate `Synchronization Status = Synced` (tercatat pada `sync_receipts`),
 - **When** Staff membuka halaman review di AIVIS Web Staff Portal,
-- **Then** seluruh Inspection Point Results, exception + alasan, dan Original Evidence privat (dengan integritas SHA-256 terverifikasi) tampil utuh.
+- **Then** seluruh Inspection Point Results, exception + alasan, dan Original Evidence privat (diakses melalui **Authenticated Backend Streaming** `ADR-010` dengan `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`, tanpa signed/public URL, serta audit akses biner `ES-016`, dan integritas SHA-256 terverifikasi) tampil utuh.
 
 ---
 
@@ -64,5 +64,9 @@
 | **Phase 5 — Inspection Report & Client Portal (`BP-06`)** | (1) Maksimal 1 main final report per Project; (2) setiap revisi membuat Report Version baru tanpa menimpa versi sebelumnya; (3) Client Portal hanya menampilkan report terkirim milik `client_id` terkait. | `INV-07`, `INV-08` |
 | **Phase 6 — Commercial Penuh, Billing & Reinspection (`BP-01`, `BP-02`, `BP-07`)** | (1) UI penuh Inspection Request (`Qualified` ≠ Project) & Quotation (`Accepted` + `Commercial Readiness Verified`, selaras `DP-01`–`DP-09` & `ADR-003 §4.1`, metadata-only tanpa upload PDF kecuali kebijakan terpisah disetujui); (2) Invoice deposit/milestone/final dapat diterbitkan tanpa menunggu final report selesai; (3) `Reinspection Request` yang disetujui membuat Work Order & Inspection Session baru sambil menjaga `Original Finding` tetap utuh. | `INV-01`, `INV-02`, `INV-05`, `INV-06`, `INV-09` |
 | **Phase 7 — Notification & Audit Trail (`BR-113`, `BR-114`)** | (1) Notification hanya informasional dan tidak mengubah keputusan/status bisnis formal; (2) percobaan `UPDATE`/`DELETE` pada `audit_logs` ditolak di level API, Model/Service, dan privilege DB runtime user, sementara pembacaan berwenang berhasil. | `BR-113`, `BR-114`, `INV-10`, `INV-11` |
+
+### AC Domain Lanjutan `ADR-010` (`ES-001`–`ES-039` — `[Proposed]`, `Implementation Not Authorized`)
+- **3 Domain Evidence & Auto-Delete Suspended:** Payment Proof (`JPEG`/`PNG`/`PDF`, `10 MB`) dan Completion Evidence (`JPEG`/`PNG`/`PDF`, `25 MB`) menggunakan workflow/acknowledgment terpisah (tanpa `/finalize`/`sync_receipts`), PDF parser + AV lokal *fail-closed* (`ES-OPEN-03`/`04`), dan penghapusan otomatis kanonis nonaktif hingga `ES-OPEN-01` disetujui.
+- **Mobile Lifecycle & Audit Recovery:** Verified-Sync-Gated Local Deletion (`Present` \| `Deleted Locally`), verified restore (`24h` temp cleanup), device-reported audit store terpisah (`device_reported`, `10y` Group C), serta Administrative Recovery (`PENDING_REVIEW` \| `ACCEPTED_AS_ADMINISTRATIVE_RECORD` \| `REJECTED`, four-eyes, `10y` Group C).
 
 *Kriteria penerimaan granuler per Use Case dan FR resmi akan dilengkapi setelah katalog tertulis dipasok pada gate `BD-02`.*

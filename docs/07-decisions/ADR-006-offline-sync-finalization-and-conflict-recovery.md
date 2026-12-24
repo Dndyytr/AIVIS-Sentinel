@@ -67,7 +67,8 @@ Following `ADR-009` (MySQL `8.4` LTS canonical backend, superseding `ADR-002`) a
 
 ## 4. Dependencies & Unresolved Details
 
-- **Dependencies:** `ADR-009` (MySQL `8.4` LTS / InnoDB locking, superseding `ADR-002`), `ADR-005` (transient `Syncing`), `BR-111`, `BR-112`, `BR-114`, `ADR-007` (signed PUT upload & verification), `ADR-008` (envelopes/PAT).
+- **Dependencies:** `ADR-009` (MySQL `8.4` LTS / InnoDB locking, superseding `ADR-002`), `ADR-005` (transient `Syncing`), `BR-111`, `BR-112`, `BR-114`, **`ADR-010`** (local-only private storage, `3` independent Evidence domains, Authenticated Backend Streaming, separate device-reported audit delivery stream — partially superseding `ADR-007` coursework scope), `ADR-008` (envelopes/PAT).
+- **Domain Boundary Clarification (`ADR-010` — `ES-007`, `ES-031`, `ES-038`):** Inspection Session `/finalize` and strict `1:1` `sync_receipts` apply **exclusively** to Inspection Sessions. Payment Proof, Completion Evidence, Device-Reported Audit Event delivery, and Administrative Recovery Records use separate domain acknowledgment boundaries and must **never** reuse `/finalize` or write to `sync_receipts`.
 - **Unresolved / Open Details (Not Decided by This ADR):**
   - Retry cycle-reset semantics (not yet approved).
   - Reconciliation UI/workflow and post-reconciliation disposition policy.
@@ -80,5 +81,5 @@ Following `ADR-009` (MySQL `8.4` LTS canonical backend, superseding `ADR-002`) a
 
 ## 5. References
 
-- [ADR-INDEX.md](./ADR-INDEX.md), [ADR-009](./ADR-009-canonical-backend-database-mysql-8-4-lts.md), [ADR-002 (Superseded)](./ADR-002-canonical-backend-database-postgresql.md), [ADR-005](./ADR-005-backend-transient-syncing-state.md), [ADR-007](./ADR-007-evidence-storage-signed-upload-and-annotation-policy.md), [ADR-008](./ADR-008-auth-token-invitation-and-api-envelope-policy.md)
+- [ADR-INDEX.md](./ADR-INDEX.md), [ADR-009](./ADR-009-canonical-backend-database-mysql-8-4-lts.md), [ADR-002 (Superseded)](./ADR-002-canonical-backend-database-postgresql.md), [ADR-005](./ADR-005-backend-transient-syncing-state.md), [ADR-007 (Partially Superseded)](./ADR-007-evidence-storage-signed-upload-and-annotation-policy.md), [ADR-008](./ADR-008-auth-token-invitation-and-api-envelope-policy.md), [ADR-010](./ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md)
 - [DATABASE-DESIGN.md](../02-architecture/DATABASE-DESIGN.md), [DATA-DICTIONARY.md](../02-architecture/DATA-DICTIONARY.md), [API-CONTRACT.md](../02-architecture/API-CONTRACT.md), [MOBILE-OFFLINE-SYNC.md](../02-architecture/MOBILE-OFFLINE-SYNC.md), [STATE-TRANSITIONS.md](../01-product/STATE-TRANSITIONS.md)

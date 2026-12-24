@@ -3,7 +3,7 @@
 - **ID:** `ADR-007` (`TD-10` & `evidence_annotations` policy — formalizes approved upload, storage, cleanup, quarantine, and annotation decisions)
 - **Date:** `2026-12-21`
 - **Forward Baseline Approval:** `Approved` (`TD-10`: `Approved for Forward Baseline`)
-- **Formal Technical Decision:** `Approved` *(user-approved via Consolidated `BD-03` Decision Register, `2026-12-21`; preserves strict AI Privacy Firewall)*
+- **Formal Technical Decision:** **`Partially Superseded by [ADR-010](./ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md)` (`2026-12-23`, Coursework Scope Only)** *(historical `2026-12-21` record preserved verbatim below; S3-compatible storage, signed `GET`/`PUT` URLs, no-body signed `PUT` `/upload`, and signed-URL-expiry cleanup trigger are superseded for coursework scope; JPEG/PNG `25` MB, byte validation, SHA-256, immutability, `/finalize` verification, `evidence_annotations`, and AI Privacy Firewall remain preserved)*
 - **Implementation Authorization:** **`Implementation Not Authorized`**
 - **Verification Status:** `Not Yet Verified` *(no storage config, upload route, staging promotion, cleanup job, or annotation code implemented)*
 
@@ -68,5 +68,5 @@ Earlier SSOT drafts proposed multipart uploads directly to Laravel with `image/w
 
 ## 5. References
 
-- [ADR-INDEX.md](./ADR-INDEX.md), [ADR-006](./ADR-006-offline-sync-finalization-and-conflict-recovery.md), [ADR-008](./ADR-008-auth-token-invitation-and-api-envelope-policy.md)
+- [ADR-INDEX.md](./ADR-INDEX.md), [ADR-010 (Supersedes Conflicting Coursework Provisions)](./ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md), [ADR-006](./ADR-006-offline-sync-finalization-and-conflict-recovery.md), [ADR-008](./ADR-008-auth-token-invitation-and-api-envelope-policy.md)
 - [EVIDENCE-STORAGE.md](../02-architecture/EVIDENCE-STORAGE.md), [API-CONTRACT.md](../02-architecture/API-CONTRACT.md), [SECURITY-AND-PRIVACY.md](../04-quality/SECURITY-AND-PRIVACY.md), [VISUAL-INTELLIGENCE.md](../02-architecture/VISUAL-INTELLIGENCE.md)

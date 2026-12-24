@@ -8,7 +8,7 @@
 
 1. **`Local Only`** hanya berlaku sebagai keadaan lokal Mobile; Backend tidak pernah menyimpan atau mengasumsikan `Local Only`.
 2. Status lokal (`Local Submitted`) tidak otomatis berarti data telah diterima Backend (`INV-03`).
-3. Status **`Synced`** pada Mobile hanya boleh diset setelah acknowledgment resmi dari Backend (`TD-11` / [ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md) `Approved`, `Implementation Not Authorized`: verifikasi integritas seluruh manifest Evidence dan official acknowledgment agregat Session terjadi pada `POST /api/v1/sync/sessions/{clientUuid}/finalize` — `INV-04`, `ADR-007`). `POST /api/v1/evidence/{clientUuid}/upload` tanpa body hanya menerbitkan signed `PUT` URL menuju private staging object dan **bukan** acknowledgment `Synced`.
+3. Status **`Synced`** pada Mobile hanya boleh diset setelah acknowledgment resmi dari Backend (`TD-11` / [ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md) `Approved`, `Implementation Not Authorized`: verifikasi integritas seluruh manifest Evidence dan official acknowledgment agregat Session terjadi pada `POST /api/v1/sync/sessions/{clientUuid}/finalize` — `INV-04`, `ADR-010`). Upload biner direct multipart ke private local staging (`ADR-010`, route/schema `OPEN` `ES-OPEN-05`) **bukan** acknowledgment `Synced`.
 4. Backend tidak boleh dianggap mengetahui status lokal yang belum pernah dikirim.
 5. **Partial synchronization** wajib didukung secara eksplisit per entity dan per file.
 6. **`Inspection Session Status`** (`In Progress`, `Submitted`) wajib dipisahkan tegas dari **`Synchronization Status`** (`Local Only`, `Pending`, `Syncing`, `Synced`, `Failed`, `Conflict`).
@@ -20,11 +20,11 @@
 
 ## 2. Pemisahan Dua Otoritas Penyimpanan (`TD-07`–`TD-09` `Recommended / Pending Decision`; `TD-10`–`TD-11` `Approved`)
 
-> *Catatan Status:* Seluruh paket penyimpanan mobile (`Drift/SQLite`, `flutter_secure_storage`, `GetStorage`, `path_provider`) **belum terpasang** di `aivis_mobile/pubspec.yaml` (`[Verified]`). Keputusan arsitektur **`TD-10` ([ADR-007](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md))** dan **`TD-11` ([ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md))** telah **`Approved`** (`Implementation Not Authorized`, `Not Yet Verified`), sementara formalisasi detail **`TD-07`–`TD-09`** tetap **`Recommended / Pending Decision`** (`Approved for Forward Baseline`).
+> *Catatan Status:* Seluruh paket penyimpanan mobile (`Drift/SQLite`, `flutter_secure_storage`, `GetStorage`, `path_provider`) **belum terpasang** di `aivis_mobile/pubspec.yaml` (`[Verified]`). Keputusan arsitektur **`TD-10` ([ADR-010](../07-decisions/ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md), *partially superseding* [ADR-007](../07-decisions/ADR-007-evidence-storage-signed-upload-and-annotation-policy.md) untuk coursework scope)** dan **`TD-11` ([ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md))** telah **`Approved`** (`Implementation Not Authorized`, `Not Yet Verified`), sementara formalisasi detail **`TD-07`–`TD-09`** tetap **`Recommended / Pending Decision`** (`Approved for Forward Baseline`).
 
 | Aspek | AIVIS Field — **Local State Authority** (`aivis_mobile/`) | AIVIS Web — **Server State Authority** (`aivis-web/`) |
 | :--- | :--- | :--- |
-| **Media Penyimpanan (`TD-01` `ADR-009` `Approved`; `TD-07`..`TD-10` `Approved for Forward Baseline`)** | Drift (SQLite) (`TD-07`) + App-Private Filesystem (`path_provider`) + `flutter_secure_storage` untuk token (`TD-08`) + `GetStorage` khusus preferensi ringan non-sensitif saja (`TD-09`) | Database Backend: **MySQL 8.4 LTS (InnoDB)** (`TD-01` / [ADR-009](../07-decisions/ADR-009-canonical-backend-database-mysql-8-4-lts.md) `Approved`, menggantikan `ADR-002`; `Not Yet Verified` secara lokal/CI) + Private Evidence Vault (`TD-10`: `local` dev / `s3` prod) |
+| **Media Penyimpanan (`TD-01` `ADR-009` `Approved`; `TD-07`..`TD-10` `Approved for Forward Baseline`)** | Drift (SQLite) (`TD-07`) + App-Private Filesystem (`Mobile Local Evidence Vault`, `path_provider`, `ES-021`–`ES-025`) + `flutter_secure_storage` untuk token (`TD-08`) + `GetStorage` khusus preferensi ringan non-sensitif saja (`TD-09`) | Database Backend: **MySQL 8.4 LTS (InnoDB)** (`TD-01` / [ADR-009](../07-decisions/ADR-009-canonical-backend-database-mysql-8-4-lts.md) `Approved`, menggantikan `ADR-002`; `Not Yet Verified` secara lokal/CI) + Dedicated Private Local Evidence Vault (`ADR-010`, coursework local-only; `serve => false`, `throw => true` concept) |
 | **Entitas Kunci** | `local_work_orders`, `local_inspection_plans`, `local_inspection_points`, `local_inspection_sessions` (`business_status`, `local_sync_status`), `local_inspection_point_results`, `local_evidence_records`, `local_evidence_upload_states`, `local_evidence_upload_attempts`, `local_sync_outbox_jobs` | `work_orders`, `inspection_sessions` (`status`, `derived_server_sync_status` *(proyeksi opsional / derived materialized read-cache, bukan SSOT)*), `inspection_point_results`, `evidence` (immutable), `evidence_upload_states` (Server SSOT per file), `evidence_upload_attempts`, `sync_receipts` (Server SSOT tunggal final ack & `server_ack_at`), `idempotency_keys` |
 | **Peran Otoritas** | Mengelola keadaan lokal di perangkat, validasi `BR-111` offline, antrean outbox, dan percobaan kirim. | Otoritas final penerimaan data, validasi aturan bisnis & SHA-256, pencatatan Audit Trail, dan penerbitan acknowledgment resmi `Synced`. |
 
@@ -50,15 +50,14 @@ sequenceDiagram
     Server->>Server: Validasi auth, WO, BR-111; buat Server SSOT evidence_upload_states[E1..E3] = Pending
     Server-->>Local: 201 Created + Location (missing_evidence_uuids: [E1, E2, E3], server_sync_status: Pending)
     Note over Local,Server: Replay identik menghasilkan 200 OK tanpa duplikasi/overwrite
-    Local->>Server: POST /api/v1/evidence/E1/upload (no body, Idempotency-Key-E1) -> Signed PUT URL (15 menit)
-    Local->>Server: PUT biner E1 ke Signed PUT URL (private staging object — bukan ack Synced)
-    Local->>Server: POST /api/v1/evidence/E2/upload (no body, Idempotency-Key-E2) -> Signed PUT URL (15 menit)
+    Local->>Server: Direct multipart upload E1 (ADR-010; route OPEN ES-OPEN-05; Idempotency-Key-E1) -> private local staging (bukan ack Synced)
+    Local->>Server: Direct multipart upload E2 (ADR-010; Idempotency-Key-E2) -> private local staging
     Server--xLocal: Timeout / 503 (Request Belum Terkonfirmasi)
     Note over Local: Mobile mencatat E2 belum terkonfirmasi (local_evidence_upload_states[E2] = Failed, E3 = Pending)<br/>Session.business_status TETAP Submitted (bukan In Progress)<br/>Mobile TIDAK menyimpulkan status Server dari timeout (Server mungkin belum menerima, sudah menyimpan, atau menolak validasi)
     Note over Local,Server: Koneksi pulih -> Rekonsiliasi status Server ATAU retry idempoten dengan Idempotency-Key sama
     Local->>Server: GET /api/v1/sync/sessions/{clientUuid}/status (cek status aktual E2 & E3 di Server)
     Server-->>Local: 200 Status Aktual Server per file (mis. E2 belum ada atau sudah Synced)
-    Local->>Server: Retry POST /api/v1/evidence/E2/upload (Idempotency-Key-E2 sama) & E3/upload -> Signed PUT URL -> staging
+    Local->>Server: Retry direct multipart upload E2 (Idempotency-Key-E2 sama) & E3 -> private local staging
     Server->>Server: Jamin retry idempoten bebas duplikasi file/record (BR-112 tetap terjaga)
     Local->>Server: POST /api/v1/sync/sessions/{clientUuid}/finalize (no body, Idempotency-Key UUID-v4)
     Server->>Server: Verifikasi ext/MIME/magic bytes/size/SHA-256 & atomic promotion di luar txn panjang; InnoDB row lock Session (retry max 3); simpan sync_receipts (1:1) & Audit Log
@@ -95,3 +94,13 @@ sequenceDiagram
 ### 4.4 Pemulihan Crash / App Restart
 - Saat aplikasi dimulai ulang, sync worker memindai job yang tertahan di status `Syncing` (akibat crash) dan mengembalikannya ke antrean rekonsiliasi (`GET .../status` → resume hanya langkah yang belum `Synced`).
 - Kegagalan sinkronisasi atau crash **tidak pernah** mengubah `Inspection Session Status` dari `Submitted` kembali ke `In Progress`.
+
+
+---
+
+## 5. Siklus Biner Lokal Mobile, Device-Reported Audit & Pemulihan (`ADR-010` — `ES-021`–`ES-039`; `Implementation Not Authorized`)
+
+- **Retensi Lokal & Verified-Sync-Gated Local Deletion (`ES-021`–`ES-023`):** File Original Evidence tetap disimpan di perangkat setelah `Synced` (tanpa auto-delete scheduler). Penghapusan lokal manual hanya boleh setelah ada official `sync_receipt`, status `Synced`, tidak ada konflik belum selesai, tidak ada upload/finalisasi aktif, dan konfirmasi eksplisit pengguna. Hanya biner lokal yang dihapus; metadata/UUID/checksum/receipt/riwayat tetap utuh dan kegagalan hapus filesystem tidak boleh menandai terhapus. Status ketersediaan lokal **`Present` | `Deleted Locally`** dipisahkan dari `evidence_upload_states` Backend (`Pending` | `Synced` | `Failed` | `Conflict`).
+- **Verified Backend-to-Mobile Restore (`ES-024`, `ES-025`):** User-initiated untuk Evidence `Synced` via Authenticated Backend Streaming ke temporary private restore storage → verifikasi SHA-256, ukuran, dan identitas → promosi atomik ke Local Evidence Vault (`Present`). Unduhan terputus atau hash tidak cocok ditolak; file temporary terbengkalai dibersihkan setelah `24` jam *(belum diimplementasikan)*.
+- **Local Audit Ledger & Delivery Outbox Terpisah (`ES-026`–`ES-032`):** Konsep `local_evidence_audit_events` append-only mencatat `LOCAL_DELETE` dan `LOCAL_RESTORE` (termasuk gagal/terputus) tanpa binary/PAT/credentials, tanpa auto-cleanup atau hapus manual (`ES-OPEN-14`). Pengiriman ke store Backend terpisah (bukan `audit_logs` Backend, bukan `/finalize`, bukan `sync_receipts`) memakai outbox terpisah dengan `device_event_id`, `device_id`, monotonic `device_sequence`, untrusted `occurred_at`, dan origin actor. Out-of-order diterima; gap ditandai tanpa memblokir; `10`-year Backend retention dari `created_at` UTC (`DD-06` Group C). Skema/endpoint tetap `OPEN` (`ES-OPEN-08`).
+- **Device Identity, Fork, Revocation & Retirement (`ES-033`–`ES-039`):** UUID `device_id` per instalasi (bukan hardware fingerprint); restore backup lintas perangkat wajib `device_id` baru & sequence `1` (`ES-OPEN-09`); cabut PAT mempertahankan identitas/histori; pensiun perangkat memblokir pengiriman tertunda secara permanen (`DEVICE_RETIRED`); origin actor immutable (tidak dialihkan ke user lain). Pencatatan kejadian pasca pensiun perangkat hanya via **Administrative Recovery Record** terpisah (`device_audit_recovery.create`/`approve`, creator ≠ approver, `ES-OPEN-10`/`11`).

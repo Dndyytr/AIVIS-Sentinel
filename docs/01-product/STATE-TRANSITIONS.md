@@ -21,7 +21,7 @@
 | **`Local Only`** | Data baru tersimpan secara lokal di perangkat, belum masuk antrean outbox. | **Tidak berlaku di Backend.** Backend tidak mengetahui data lokal yang belum pernah dikirim. | Khusus keadaan lokal Mobile; tidak boleh dipaksakan menjadi status server. |
 | **`Pending`** | Data siap dikirim dan sudah masuk `local_sync_outbox_jobs`. | Manifest Session/Evidence sudah diterima Backend, tetapi seluruh atau sebagian file Evidence masih menunggu upload/verifikasi. | Mendukung **partial synchronization** (`INV-03`, `INV-04`). |
 | **`Syncing`** | Outbox lokal sedang aktif mengirim payload/file ke jaringan (terkunci agar tidak paralel ganda). | **Transien (bukan status persisten di `evidence_upload_states`) — `Approved` ([ADR-005](../07-decisions/ADR-005-backend-transient-syncing-state.md), `2026-12-20`; `Implementation Not Authorized`).** Status persisten backend: `Pending`, `Synced`, `Failed`, `Conflict`. | Prinsip retry, idempotency, locking, dan Hybrid `Conflict` recovery telah **`Approved`** ([ADR-006](../07-decisions/ADR-006-offline-sync-finalization-and-conflict-recovery.md), `2026-12-21`); detail terbuka (mis. *cycle-reset* retry, mapping permission Role Enum, UI/disposisi rekonsiliasi, penyimpanan fisik karantina/audit) belum ditutup. |
-| **`Synced`** | **Hanya diset** setelah Mobile menerima acknowledgment resmi dari Backend pada `POST /api/v1/sync/sessions/{clientUuid}/finalize` (`POST /evidence/{uuid}/upload` hanya menerbitkan signed `PUT` URL — bukan ack `Synced`). | Otoritas final: metadata, Point Results, atau file Evidence telah diterima, tervalidasi (`BR-111` / ekstensi, MIME, magic bytes, ukuran, SHA-256 saat `/finalize`), dan disimpan immutable (`ADR-006`, `ADR-007`). | `Local Submitted` (`Submitted` + `Pending`) bukan `Synced` (`INV-03`, `INV-04`). |
+| **`Synced`** | **Hanya diset** setelah Mobile menerima acknowledgment resmi dari Backend pada `POST /api/v1/sync/sessions/{clientUuid}/finalize` (upload multipart ke private local staging `ADR-010` — bukan ack `Synced`). | Otoritas final: metadata, Point Results, atau file Evidence telah diterima, tervalidasi (`BR-111` / ekstensi, MIME, magic bytes, ukuran, SHA-256 saat `/finalize`), dan disimpan immutable (`ADR-006`, `ADR-007`). | `Local Submitted` (`Submitted` + `Pending`) bukan `Synced` (`INV-03`, `INV-04`). |
 | **`Failed`** | Pengiriman lokal gagal atau belum terkonfirmasi (timeout, offline, `5xx`). **Mobile tidak boleh menyimpulkan status Server hanya dari timeout.** | Upload/verifikasi yang diterima server gagal (mis. SHA-256 tidak cocok / payload invalid), dicatat pada `evidence_upload_attempts`. | **Tidak pernah mengembalikan `Inspection Session Status` ke `In Progress`.** Rekonsiliasi via `GET /api/v1/sync/sessions/{clientUuid}/status` atau retry dengan `Idempotency-Key` sama. |
 | **`Conflict`** | Entitas lokal ditandai konflik untuk resolusi aman tanpa menimpa data lokal maupun server. | Server mendeteksi benturan versi/status WO/submission immutable dan menolak dengan HTTP `409 Conflict`. | Server otoritatif; koreksi pasca-submit mengikuti **BR-112**. |
 
@@ -47,7 +47,7 @@ stateDiagram-v2
     [*] --> LocalOnly: Tersimpan lokal di perangkat (Mobile only)
     LocalOnly --> Pending: Masuk antrean outbox lokal
     Pending --> Syncing: Outbox worker mengirim payload/file
-    Syncing --> Synced: Hanya setelah Official Backend Ack pada /finalize (ADR-006/ADR-007)
+    Syncing --> Synced: Hanya setelah Official Backend Ack pada /finalize (ADR-006/ADR-010; verifikasi & immutability ADR-007 dipertahankan)
     Syncing --> Failed: Timeout / offline / 5xx (tidak membuktikan Backend gagal menerima)
     Failed --> Syncing: Rekonsiliasi GET /status atau retry idempoten
     Syncing --> Conflict: Respons HTTP 409 Conflict dari Backend (stop retry otomatis)
@@ -68,10 +68,10 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> PendingManifest: POST /sync/sessions diterima & BR-111 lolos (201 Created + Location)
-    PendingManifest --> StagingUploaded: POST /evidence/{uuid}/upload -> signed PUT URL (15 menit) -> PUT ke private staging (belum Synced)
+    PendingManifest --> StagingUploaded: Direct multipart upload ke private local staging (ADR-010; route OPEN ES-OPEN-05; belum Synced)
     StagingUploaded --> SessionSynced: POST /sync/sessions/{uuid}/finalize lulus seluruh manifest & SHA-256 (Official Ack = Synced)
     StagingUploaded --> FileFailed: Gagal validasi ekstensi/MIME/magic bytes/size/SHA-256 (status Failed + private quarantine maks. 7 hari)
-    FileFailed --> StagingUploaded: Retry signed PUT upload baru dengan Idempotency-Key
+    FileFailed --> StagingUploaded: Retry multipart upload baru dengan Idempotency-Key
     PendingManifest --> ServerConflict: Benturan versi / WO dibatalkan / server aggregate sudah Synced (HTTP 409)
     StagingUploaded --> ServerConflict: Konflik terdeteksi saat finalisasi (HTTP 409)
     note right of PendingManifest
@@ -115,3 +115,11 @@ stateDiagram-v2
 | **Inspection Report & Report Version** | Tepat 1 main final report per Project (`INV-07`); revisi menghasilkan versi baru tanpa menimpa versi lama (`INV-08`). | Lifecycle status `Inspection Report` & `Report Version` **`[Pending Source Input]`** (`OQ-06`). |
 | **Reinspection Request** | Objek bisnis tersendiri dengan Coverage Review, Commercial Decision, Approval atau Rejection; jika disetujui menghasilkan Work Order & Inspection Session baru (`INV-05`) tanpa menimpa Original Finding (`INV-06`). | Status eksplisit & transition guard `Reinspection Request` **`[Pending Source Input]`** (`OQ-06`). |
 | **AI Preliminary Analysis** | Jalur advisory terpisah **khusus untuk evaluasi dataset/fixture uji terisolasi** yang lolos `Privacy Gate` fail-closed (tidak berlaku untuk Original Evidence klien — `ADR-001`; tanpa `evidence_id` klien). Contoh ilustratif state: `queued` / `completed` / `failed` (`[Proposed Example — Not Official Enum]`); **nol** transisi ke `Finding` terkonfirmasi atau `formal_severity` resmi. | Pagar AI `[Confirmed]`; batas evaluasi uji terisolasi `ADR-001`; finalisasi enum teknis & keputusan provider pada Phase 4 (`DD-01`..`DD-03` `[Pending Decision]`). |
+
+
+### 2.3 Domain Status Tambahan `ADR-010` (`ES-023`, `ES-039` — Terpisah dari `evidence_upload_states` & `sync_receipts`)
+
+| Sub-Domain | Nilai Status Verbatim (`ADR-010` — `Implementation Not Authorized`) | Pemisahan Otoritas |
+| :--- | :--- | :--- |
+| **Mobile Local Binary Availability (`ES-023`)** | `Present` \| `Deleted Locally` | Khusus perangkat Mobile; tidak menambah `Deleted` ke Backend `evidence_upload_states` dan tidak mengubah `Synced`. |
+| **Administrative Recovery Record (`ES-039`)** | `PENDING_REVIEW` \| `ACCEPTED_AS_ADMINISTRATIVE_RECORD` \| `REJECTED` | Domain terpisah (`device_audit_recovery.create`/`approve`, creator ≠ approver); penerimaan hanya mengonfirmasi kelengkapan laporan administratif, bukan kebenaran event perangkat asli; tidak membuat `sync_receipt`. |
