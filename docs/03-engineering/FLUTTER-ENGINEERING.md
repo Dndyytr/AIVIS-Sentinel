@@ -1,6 +1,6 @@
 # Flutter Mobile Engineering Guide — AIVIS Field (`aivis_mobile/`)
 
-> **Single Source of Truth (SSOT):** Standar arsitektur dan engineering untuk aplikasi mobile offline-first **AIVIS Field** (`aivis_mobile/`), milik utama **Kilo Code** (VS Code Extension + OpenRouter BYOK USD 0).
+> **Single Source of Truth (SSOT):** Standar arsitektur dan engineering untuk aplikasi mobile offline-first **AIVIS Field** (`aivis_mobile/`), milik utama **Kilo Code** (VS Code Extension — kebijakan provider/model, zero-cost, dan privasi mengacu ke [ADR-001](../07-decisions/ADR-001-kilo-gateway-free-router-policy.md) dan [AGENT-OPERATING-MODEL.md](../05-agent-operations/AGENT-OPERATING-MODEL.md); `BD-05` masih `[Pending Decision]`).
 > **Status Dependensi (`[Verified]` dari `aivis_mobile/pubspec.yaml`):** `aivis_mobile/pubspec.yaml` saat ini masih berupa template Flutter default (`Flutter 3.50.2`, Dart `^3.13.4`; hanya `cupertino_icons` dan `flutter_lints`). **`GetX` (`get`), `GetStorage` (`get_storage`), `Drift` (`drift`), `flutter_secure_storage`, dan `path_provider` BELUM terpasang di `pubspec.yaml`**; pemasangan dependensi dilaksanakan pada **Phase 3** hanya setelah keputusan `TD-07`..`TD-09` & `BD-03` disetujui pengguna.
 
 ---
