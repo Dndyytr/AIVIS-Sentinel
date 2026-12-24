@@ -4,10 +4,23 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property string $challenge_hash
+ * @property string $device_id
+ * @property string $device_name
+ * @property int $failed_attempts
+ * @property Carbon $expires_at
+ * @property Carbon|null $consumed_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 class MobileAuthChallenge extends Model
 {
-    /** @var array<int, string> */
+    /** @var list<string> */
     protected $fillable = [
         'user_id',
         'challenge_hash',
@@ -18,7 +31,7 @@ class MobileAuthChallenge extends Model
         'consumed_at',
     ];
 
-    /** @var array<string, string> */
+    /** @return array<string, string> */
     protected function casts(): array
     {
         return [
@@ -28,6 +41,7 @@ class MobileAuthChallenge extends Model
         ];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

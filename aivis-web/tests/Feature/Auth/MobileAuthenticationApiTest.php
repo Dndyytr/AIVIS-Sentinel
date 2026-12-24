@@ -4,6 +4,8 @@ namespace Tests\Feature\Auth;
 
 use App\Models\MobileAuthChallenge;
 use App\Models\User;
+use App\Services\MobilePersonalAccessTokenIssuer;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -168,7 +170,7 @@ class MobileAuthenticationApiTest extends TestCase
     public function test_me_rechecks_role_eligibility_on_every_request(): void
     {
         $user = $this->fieldInspector();
-        $issued = app(\App\Services\MobilePersonalAccessTokenIssuer::class)->issue(
+        $issued = app(MobilePersonalAccessTokenIssuer::class)->issue(
             $user,
             '8e03978e-40d5-43e8-bc93-6894a57f9324',
             'AIVIS Field - Test Device',
@@ -215,7 +217,7 @@ class MobileAuthenticationApiTest extends TestCase
     public function test_fourth_new_device_is_rejected_before_a_two_factor_challenge_is_created(): void
     {
         $user = $this->fieldInspector(withTwoFactor: true);
-        $issuer = app(\App\Services\MobilePersonalAccessTokenIssuer::class);
+        $issuer = app(MobilePersonalAccessTokenIssuer::class);
         $deviceIds = [
             '8e03978e-40d5-43e8-bc93-6894a57f9321',
             '8e03978e-40d5-43e8-bc93-6894a57f9322',
@@ -238,7 +240,7 @@ class MobileAuthenticationApiTest extends TestCase
     public function test_same_device_can_request_a_two_factor_challenge_when_three_devices_are_registered(): void
     {
         $user = $this->fieldInspector(withTwoFactor: true);
-        $issuer = app(\App\Services\MobilePersonalAccessTokenIssuer::class);
+        $issuer = app(MobilePersonalAccessTokenIssuer::class);
         $sameDeviceId = '8e03978e-40d5-43e8-bc93-6894a57f9321';
 
         $issuer->issue($user, $sameDeviceId, 'Current Device');
@@ -306,7 +308,7 @@ class MobileAuthenticationApiTest extends TestCase
     public function test_deactivated_account_cannot_login_or_continue_using_an_existing_pat(): void
     {
         $user = $this->fieldInspector();
-        $issued = app(\App\Services\MobilePersonalAccessTokenIssuer::class)->issue(
+        $issued = app(MobilePersonalAccessTokenIssuer::class)->issue(
             $user,
             '8e03978e-40d5-43e8-bc93-6894a57f9324',
             'AIVIS Field - Test Device',
@@ -356,5 +358,78 @@ class MobileAuthenticationApiTest extends TestCase
         $this->postJson('/api/v1/auth/login', $payload)
             ->assertStatus(429)
             ->assertJsonPath('error_code', 'RATE_LIMITED');
+    }
+
+    public function test_two_factor_challenge_remains_valid_just_before_expiry_and_casts_timestamps(): void
+    {
+        $this->travelTo('2026-12-24 10:00:00');
+        $user = $this->fieldInspector(withTwoFactor: true);
+        $login = $this->postJson('/api/v1/auth/login', $this->loginPayload($user));
+        $challengeId = $login->json('data.challenge_id');
+
+        $challenge = MobileAuthChallenge::query()
+            ->where('challenge_hash', hash('sha256', $challengeId))
+            ->firstOrFail();
+
+        $this->assertInstanceOf(CarbonInterface::class, $challenge->expires_at);
+        $this->assertSame('2026-12-24T10:05:00+00:00', $challenge->expires_at->toIso8601String());
+        $this->assertNull($challenge->consumed_at);
+
+        $this->travel(4)->minutes();
+        $this->travel(59)->seconds();
+
+        $provider = Mockery::mock(TwoFactorAuthenticationProvider::class);
+        $provider->shouldReceive('verify')->once()->with('secret', '123456')->andReturnTrue();
+        $this->app->instance(TwoFactorAuthenticationProvider::class, $provider);
+
+        $response = $this->postJson('/api/v1/auth/two-factor-challenge', [
+            'challenge_id' => $challengeId,
+            'method' => 'totp',
+            'code' => '123456',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.user.role', 'field_inspector');
+
+        $consumedChallenge = $challenge->fresh();
+        $this->assertNotNull($consumedChallenge);
+        $this->assertInstanceOf(CarbonInterface::class, $consumedChallenge->consumed_at);
+        $this->assertSame(1, $user->tokens()->count());
+    }
+
+    public function test_expired_two_factor_challenge_is_rejected_with_unauthorized_and_consumed(): void
+    {
+        $this->travelTo('2026-12-24 10:00:00');
+        $user = $this->fieldInspector(withTwoFactor: true);
+        $login = $this->postJson('/api/v1/auth/login', $this->loginPayload($user));
+        $challengeId = $login->json('data.challenge_id');
+
+        $challenge = MobileAuthChallenge::query()
+            ->where('challenge_hash', hash('sha256', $challengeId))
+            ->firstOrFail();
+
+        $this->assertInstanceOf(CarbonInterface::class, $challenge->expires_at);
+        $this->assertSame('2026-12-24T10:05:00+00:00', $challenge->expires_at->toIso8601String());
+
+        $this->travel(5)->minutes();
+        $this->travel(1)->seconds();
+
+        $provider = Mockery::mock(TwoFactorAuthenticationProvider::class);
+        $provider->shouldNotReceive('verify');
+        $this->app->instance(TwoFactorAuthenticationProvider::class, $provider);
+
+        $response = $this->postJson('/api/v1/auth/two-factor-challenge', [
+            'challenge_id' => $challengeId,
+            'method' => 'totp',
+            'code' => '123456',
+        ]);
+
+        $response->assertUnauthorized()
+            ->assertJsonPath('error_code', 'INVALID_CHALLENGE');
+
+        $consumedChallenge = $challenge->fresh();
+        $this->assertNotNull($consumedChallenge);
+        $this->assertInstanceOf(CarbonInterface::class, $consumedChallenge->consumed_at);
+        $this->assertSame(0, $user->tokens()->count());
     }
 }
