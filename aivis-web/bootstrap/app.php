@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureMobileFieldInspector;
 use App\Http\Middleware\EnsureMobilePatAbility;
 use App\Http\Middleware\HandleAppearance;
@@ -28,9 +29,11 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            EnsureActiveAccount::class,
         ]);
 
         $middleware->alias([
+            'account.active' => EnsureActiveAccount::class,
             'mobile.field' => EnsureMobileFieldInspector::class,
             'mobile.pat' => EnsureMobilePatAbility::class,
             'mobile.auth.rate' => RateLimitMobileAuthentication::class,
@@ -54,7 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // Keep unexpected mobile-auth API failures inside the approved error envelope.
-        $exceptions->render(function (\Throwable $exception, Request $request) {
+        $exceptions->render(function (Throwable $exception, Request $request) {
             if (! $request->is('api/v1/auth/*')) {
                 return null;
             }

@@ -51,6 +51,106 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
+    }
+
+    /** @return array<int, string> */
+    public function roleSlugs(): array
+    {
+        return $this->mobileRoleSlugs();
+    }
+
+    public function hasRole(Role $role): bool
+    {
+        return in_array($role->value, $this->roleSlugs(), true);
+    }
+
+    /** @param array<int, Role> $roles */
+    public function hasAnyRole(array $roles): bool
+    {
+        $assigned = $this->roleSlugs();
+
+        foreach ($roles as $role) {
+            if (in_array($role->value, $assigned, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasInternalRole(): bool
+    {
+        foreach ($this->roleSlugs() as $slug) {
+            $role = Role::tryFrom($slug);
+            if ($role !== null && $role->isInternal()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasExternalRole(): bool
+    {
+        return in_array(Role::ClientRepresentative->value, $this->roleSlugs(), true);
+    }
+
+    public function hasMixedInternalExternalRoles(): bool
+    {
+        return $this->hasInternalRole() && $this->hasExternalRole();
+    }
+
+    public function hasUnknownRoleSlugs(): bool
+    {
+        foreach ($this->roleSlugs() as $slug) {
+            if (Role::tryFrom($slug) === null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasOnlyKnownRoles(): bool
+    {
+        $slugs = $this->roleSlugs();
+
+        return $slugs !== [] && ! $this->hasUnknownRoleSlugs();
+    }
+
+    public function hasTrustedRoleState(): bool
+    {
+        return $this->hasOnlyKnownRoles() && ! $this->hasMixedInternalExternalRoles();
+    }
+
+    /**
+     * Authoritative tenant identifier derived strictly from persisted model attributes.
+     * Returns null (fail-closed) when users.client_id is absent, null, or non-positive.
+     */
+    public function tenantClientId(): ?int
+    {
+        if (! array_key_exists('client_id', $this->attributes)) {
+            return null;
+        }
+
+        $raw = $this->attributes['client_id'];
+
+        if (is_int($raw)) {
+            return $raw > 0 ? $raw : null;
+        }
+
+        if (is_string($raw) && ctype_digit($raw)) {
+            $parsed = (int) $raw;
+
+            return $parsed > 0 ? $parsed : null;
+        }
+
+        return null;
+    }
+
     /** @return array<int, string> */
     public function mobileRoleSlugs(): array
     {

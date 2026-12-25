@@ -8,7 +8,6 @@ use App\Http\Requests\Settings\ProfileUpdateRequest;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,19 +43,10 @@ class ProfileController extends Controller
     }
 
     /**
-     * Delete the user's profile.
+     * Hard-deletion of user accounts is disabled per ADR-004 / OQ-11.
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
-        $user = $request->user();
-
-        Auth::logout();
-
-        $user->delete();
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect('/');
+        abort(403, 'Penghapusan akun mandiri tidak diizinkan. Gunakan deaktivasi akun oleh System Administrator.');
     }
 }

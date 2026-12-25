@@ -2,10 +2,15 @@
 
 namespace App\Providers;
 
+use App\Contracts\PdfSecurityGate;
 use App\Models\PersonalAccessToken;
+use App\Models\User;
+use App\Policies\UserPolicy;
+use App\Services\Evidence\FailClosedPdfSecurityGate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\Sanctum;
@@ -17,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(PdfSecurityGate::class, FailClosedPdfSecurityGate::class);
     }
 
     /**
@@ -26,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+        Gate::policy(User::class, UserPolicy::class);
 
         $this->configureDefaults();
     }

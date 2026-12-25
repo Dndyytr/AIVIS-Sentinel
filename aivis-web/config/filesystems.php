@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        'evidence_private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/evidence-private'),
+            'serve' => false,
+            'throw' => true,
+            'report' => true,
+            'visibility' => 'private',
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
