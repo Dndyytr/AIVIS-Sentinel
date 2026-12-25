@@ -5,17 +5,22 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\ActiveMobileDeviceLimitReached;
 use App\Exceptions\MobileAuthenticationRejected;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Services\MobileAccountEligibility;
 use App\Services\MobileApiResponse;
 use App\Services\MobileAuthChallengeService;
 use App\Services\MobilePersonalAccessTokenIssuer;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\NewAccessToken;
+use RuntimeException;
 
 final class MobileAuthController extends Controller
 {
@@ -149,6 +154,74 @@ final class MobileAuthController extends Controller
         return MobileApiResponse::success([
             'user' => $this->userIdentity($user),
         ]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return MobileApiResponse::error('UNAUTHENTICATED', 'Autentikasi diperlukan.', 401);
+        }
+
+        $token = $user->currentAccessToken();
+
+        if (! $token instanceof PersonalAccessToken) {
+            return MobileApiResponse::error(
+                'MOBILE_TOKEN_REQUIRED',
+                'Endpoint ini hanya menerima token AIVIS Field.',
+                403,
+            );
+        }
+
+        $requestId = Str::lower((string) Str::uuid());
+
+        $revoked = DB::transaction(function () use ($user, $token, $request, $requestId): bool {
+            $lockedToken = PersonalAccessToken::query()
+                ->whereKey($token->getKey())
+                ->where('tokenable_type', $user->getMorphClass())
+                ->where('tokenable_id', $user->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedToken instanceof PersonalAccessToken) {
+                return false;
+            }
+
+            AuditLog::query()->create([
+                'actor_user_id' => (int) $user->getKey(),
+                'actor_type' => 'user',
+                'action' => 'auth.logout',
+                'entity_type' => 'personal_access_token',
+                'entity_id' => (string) $lockedToken->getKey(),
+                'client_id' => null,
+                'request_id' => $requestId,
+                'created_at' => CarbonImmutable::now('UTC'),
+                'correlation_id' => null,
+                'causation_event_id' => null,
+                'context_json' => [
+                    'schema_version' => 1,
+                    'channel' => 'mobile_api',
+                ],
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'target_user_id' => null,
+            ]);
+
+            if ($lockedToken->delete() !== true) {
+                throw new RuntimeException('Gagal mencabut Personal Access Token saat logout.');
+            }
+
+            return true;
+        });
+
+        if (! $revoked) {
+            return MobileApiResponse::error('UNAUTHENTICATED', 'Autentikasi diperlukan.', 401);
+        }
+
+        return MobileApiResponse::success([
+            'revoked' => true,
+        ], 200, $requestId);
     }
 
     private function authenticatedResponse(User $user, NewAccessToken $issued): JsonResponse

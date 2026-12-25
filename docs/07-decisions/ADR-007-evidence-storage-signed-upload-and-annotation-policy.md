@@ -6,6 +6,7 @@
 - **Formal Technical Decision:** **`Partially Superseded by [ADR-010](./ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md)` (`2026-12-23`, Coursework Scope Only)** *(historical `2026-12-21` record preserved verbatim below; S3-compatible storage, signed `GET`/`PUT` URLs, no-body signed `PUT` `/upload`, and signed-URL-expiry cleanup trigger are superseded for coursework scope; JPEG/PNG `25` MB, byte validation, SHA-256, immutability, `/finalize` verification, `evidence_annotations`, and AI Privacy Firewall remain preserved)*
 - **Implementation Authorization:** **`Implementation Not Authorized`**
 - **Verification Status:** `Not Yet Verified` *(no storage config, upload route, staging promotion, cleanup job, or annotation code implemented)*
+- **Active Governance Addendum (`2026-12-24` — Does Not Alter Historical Body Below):** Access and conceptual `author_type` for **Manual Annotation Web Phase 4** (`technical_reviewer` only; conceptual `author_type = technical_reviewer`, not a physical DB enum/schema decision) are formalized in [ADR-010 §3.7](./ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md). Historical `ADR-007` text (§1–§3) remains preserved verbatim.
 
 ---
 
@@ -58,7 +59,7 @@ Earlier SSOT drafts proposed multipart uploads directly to Laravel with `image/w
 
 - **Dependencies:** `ADR-006` (`/finalize` verification), `ADR-008` (envelopes/errors), `SECURITY-AND-PRIVACY.md` (AI Privacy Firewall).
 - **Unresolved / Open Details:**
-  - Official mapping of annotation `author_type` to the verified Role Enum (`OQ-07` / `BD-02`).
+  - Physical database representation of `author_type` and any future annotation types beyond **Manual Annotation Web Phase 4** *(conceptual `author_type = technical_reviewer` ratified `2026-12-24`; see [ADR-010 §3.7](./ADR-010-local-evidence-storage-domain-separation-and-device-audit-recovery.md))*.
   - Web Phase 4 annotation workflow details.
   - Post-VS1 Mobile annotation API contract, payload, and endpoint.
   - Separate policy for PDF supporting documents.

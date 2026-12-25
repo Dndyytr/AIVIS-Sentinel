@@ -8,11 +8,11 @@ use Illuminate\Support\Str;
 final class MobileApiResponse
 {
     /** @param array<string, mixed> $data */
-    public static function success(array $data, int $status = 200): JsonResponse
+    public static function success(array $data, int $status = 200, ?string $requestId = null): JsonResponse
     {
         return response()->json([
             'data' => $data,
-            'meta' => self::meta(),
+            'meta' => self::meta($requestId),
         ], $status);
     }
 
@@ -32,10 +32,10 @@ final class MobileApiResponse
     }
 
     /** @return array{request_id: string, server_time: string} */
-    private static function meta(): array
+    private static function meta(?string $requestId = null): array
     {
         return [
-            'request_id' => (string) Str::uuid(),
+            'request_id' => $requestId ?? (string) Str::uuid(),
             'server_time' => now()->toIso8601String(),
         ];
     }

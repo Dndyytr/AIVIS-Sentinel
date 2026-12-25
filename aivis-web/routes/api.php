@@ -12,4 +12,7 @@ Route::prefix('v1/auth')->group(function (): void {
 
     Route::middleware(['auth:sanctum', 'mobile.field'])
         ->get('/me', [MobileAuthController::class, 'me']);
+
+    Route::middleware(['auth:sanctum', 'mobile.pat'])
+        ->post('/logout', [MobileAuthController::class, 'logout']);
 });

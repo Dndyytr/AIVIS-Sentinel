@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureMobileFieldInspector;
+use App\Http\Middleware\EnsureMobilePatAbility;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RateLimitMobileAuthentication;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'mobile.field' => EnsureMobileFieldInspector::class,
+            'mobile.pat' => EnsureMobilePatAbility::class,
             'mobile.auth.rate' => RateLimitMobileAuthentication::class,
         ]);
     })

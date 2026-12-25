@@ -1,7 +1,7 @@
 # Actors & Permissions — AIVIS Sentinel
 
 > **Single Source of Truth (SSOT):** Daftar aktor terkonfirmasi, prinsip kontrol akses (RBAC), otoritas eksklusif Technical Reviewer, isolasi tenant Client, serta pemisahan konfigurasi Fortify (`TD-03`) dari kebijakan kewajiban 2FA per role (`BD-04`).
-> **Catatan Sumber:** Daftar `8` `RoleSlug`, `5` pemetaan fungsi/permission workflow, larangan role campuran, serta `5` aturan Segregation of Duties diformalkan berdasarkan ratifikasi pengguna `Stage A3` (`2026-12-21`, `D:\Temp\AIVIS-BD02-USER-DECISION-RATIFICATION-v1.30.md`). Matriks permission endpoint penuh, permission rekonsiliasi `ADR-006`, dan mapping `author_type` `ADR-007` tetap terbuka (`OQ-07` / `BD-02`). `Implementation Authorization: NOT AUTHORIZED`.
+> **Catatan Sumber:** Daftar `8` `RoleSlug`, `5` pemetaan fungsi/permission workflow, larangan role campuran, serta `5` aturan Segregation of Duties diformalkan berdasarkan ratifikasi pengguna `Stage A3` (`2026-12-21`, `D:\Temp\AIVIS-BD02-USER-DECISION-RATIFICATION-v1.30.md`). Sinkronisasi `2026-12-24` menambahkan keputusan ratifikasi pengguna untuk **Manual Annotation Web Phase 4** (`ADR-010 §3.7`), **Administrative Recovery `ES-039`** (`device_audit_recovery.*` terbatas pada individu `system_administrator` yang ditunjuk), dan **Default-Deny Granular RBAC**. Matriks permission endpoint non-workflow lainnya tetap terbuka (`OQ-07` / `ES-OPEN-10` `OPEN / PARTIAL`). `Implementation Authorization: NOT AUTHORIZED`; `Runtime Verification: NOT PERFORMED`.
 
 ---
 
@@ -94,6 +94,25 @@
   3. `Project Coordinator` tidak boleh menjadi `Technical Reviewer` pada pekerjaan yang sama.
   4. `Report Preparer` tidak boleh menjadi `Report Reviewer` untuk `Report` yang sama.
   5. `Report Reviewer` tidak boleh menjadi `Authorized Approver` untuk `Report` yang sama.
-- **Visibilitas Anotasi Manual (`ADR-007` `Approved` — `Implementation Not Authorized`):** `evidence_annotations` bersifat **Internal Only**; Client **tidak** memiliki akses langsung ke anotasi internal Inspector/Technical Reviewer (informasi resmi disampaikan melalui laporan inspeksi). Pemetaan resmi **`author_type`** ke `RoleSlug` tetap **unresolved** (`OQ-07`).
+- **Manual Annotation Web Phase 4 (`ADR-007 §2.4` + `ADR-010 §3.7` — `RATIFIED BY USER 2026-12-24`; `Implementation Not Authorized`):**
+  - Hanya pengguna dengan `RoleSlug` **`technical_reviewer`** yang boleh membuat, menyimpan, dan membaca langsung objek `evidence_annotations`, dibatasi pada konteks pekerjaan/inspeksi dalam kewenangannya.
+  - `system_administrator` **tidak** otomatis memperoleh hak baca maupun buat hanya karena role admin; `field_inspector` mencatat hasil pada domain Inspection/Inspection Session terpisah dan tidak otomatis mengakses `evidence_annotations`; `client_representative` **tidak** memiliki akses langsung ke Annotation internal.
+  - Nilai konseptual/provenance **`author_type`** khusus Manual Annotation Web Phase 4 adalah **`technical_reviewer`** *(bukan keputusan physical database enum, column type, migration, constraint, atau schema; jenis anotasi masa depan belum ditetapkan)*.
+  - Annotation tersimpan **immutable** (koreksi via Annotation baru; draft belum disimpan boleh diedit/dibatalkan). Mobile Annotation Controls tetap **ditunda Post-VS1**. Tidak mengubah Original Evidence, binary, SHA-256, maupun AI Privacy Firewall.
+- **Administrative Recovery (`ADR-010 §3.6` / `ES-039` — `RATIFIED BY USER 2026-12-24`; `Implementation Not Authorized`):**
+  - Dua permission terpisah: `device_audit_recovery.create` dan `device_audit_recovery.approve`.
+  - Hanya individu dengan `RoleSlug` **`system_administrator`** yang dapat dipertimbangkan menerima penunjukan individual (`system_administrator` saja **tidak** otomatis memberikan kedua permission).
+  - Creator dan Approver wajib dua user berbeda; bila tidak tersedia Approver berbeda, catatan tetap berstatus **`PENDING_REVIEW`**.
+  - Status `ACCEPTED_AS_ADMINISTRATIVE_RECORD` hanya menyatakan kelengkapan catatan administratif, bukan kebenaran event perangkat asli; status `REJECTED` dipertahankan sesuai `ES-039`.
+  - Mekanisme teknis pemberian/pencabutan permission, physical schema, tabel assignment, enum, endpoint, Policy, middleware, identitas individu admin, delegasi, dan workflow tambahan **tidak** ditetapkan di sini (`ES-OPEN-11` tetap `OPEN`).
+- **Default-Deny Granular RBAC (`RATIFIED BY USER 2026-12-24` — Design Decision Approved; `Implementation Not Authorized`; `Runtime Enforcement Not Implemented/Verified`):**
+  1. **Default deny.**
+  2. Setiap operasi wajib memiliki permission eksplisit.
+  3. Hak `read` **tidak** otomatis memberikan `create`, `update`, `delete`, `archive`, `approve`, `issue`, `download`, maupun `export`.
+  4. Pemeriksaan wajib mencakup: `authenticated identity`, `RoleSlug`/permission, `object scope`, `business relationship`, `assignment scope`, dan `tenant scope`/`client_id` bila relevan.
+  5. Isolasi tenant `client_representative` (`client_id`) wajib **fail-closed**.
+  6. `RoleSlug` tidak otomatis memperoleh permission CRUD; permission CRUD repositori legacy **tidak** diadopsi otomatis.
+  7. Endpoint baru tidak otomatis terbuka hanya karena user sudah login atau email verified.
+  8. Tetap menggunakan tepat `8` `RoleSlug` resmi (§2.1); **tanpa penambahan `RoleSlug`** dan **tanpa mengisi matriks CRUD non-workflow yang belum diputuskan** (`OQ-07` / `ES-OPEN-10` tetap `OPEN / PARTIAL`). *(Catatan: default deny belum diterapkan di source code.)*
 - **Otoritas Rekonsiliasi Konflik (`ADR-006` & `GAP-01` — `Approved`, `Implementation Not Authorized`):** Memerlukan **permission khusus** berbasis RBAC/Laravel Policies (**tanpa `RoleSlug` baru**; `system_administrator` tidak otomatis menerima permission konflik). Field Inspector **tidak** dapat menyelesaikan konflik server sepihak; AI **dilarang** melakukan rekonsiliasi. Pemetaan disetujui: `RETAIN_LOCAL_QUARANTINE` → `project_coordinator` (`conflict.retain_quarantine`); `AUTHORIZE_REVISION` → `technical_reviewer` (`conflict.authorize_revision`, `BR-112`); `REJECT_LOCAL_SUBMISSION` → `project_coordinator` (`conflict.reject_submission`); tinjauan teknis pra-penolakan → `technical_reviewer` (`conflict.review_technical`, Event 1 `CONFLICT_TECHNICAL_REVIEW_RECORDED`, identitas berbeda sesuai SoD). Bila Technical Reviewer tidak tersedia, rekonsiliasi ditahan (konflik tetap unresolved).
 - Detail teknis autentikasi dan otorisasi dijabarkan di [AUTHENTICATION-AUTHORIZATION.md](../02-architecture/AUTHENTICATION-AUTHORIZATION.md).
